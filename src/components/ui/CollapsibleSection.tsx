@@ -26,7 +26,7 @@ export function CollapsibleSection({
       id={id}
       open={open}
       onOpenChange={setOpen}
-      className="rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900"
+      className="scroll-mt-20 rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900"
     >
       <Collapsible.Trigger className="flex min-h-[56px] w-full items-center justify-between gap-4 px-5 py-4 text-left transition-colors hover:bg-slate-50/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-teal-600 rounded-xl dark:hover:bg-slate-800/50">
         <div className="flex min-w-0 items-center gap-3">

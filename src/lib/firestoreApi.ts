@@ -196,12 +196,19 @@ export async function createFamily(input: SaveFamilyInput): Promise<string> {
       updatedAt: serverTimestamp(),
     });
 
-    if (input.ownerUid.trim()) {
-      await setDoc(doc(db, 'members', input.ownerUid.trim()), {
-        uid: input.ownerUid.trim(),
+    const trimmedUid = input.ownerUid.trim();
+    if (trimmedUid) {
+      await setDoc(doc(db, 'members', trimmedUid), {
+        uid: trimmedUid,
         familyId,
         createdAt: serverTimestamp(),
       });
+      if (input.role === 'admin') {
+        await setDoc(doc(db, 'admins', trimmedUid), {
+          uid: trimmedUid,
+          createdAt: serverTimestamp(),
+        });
+      }
     }
 
     return familyId;
@@ -235,6 +242,21 @@ export async function updateFamilyAdmin(familyId: string, input: SaveFamilyInput
         });
       } else if (memberSnap.data()?.familyId !== familyId) {
         await updateDoc(memberRef, { familyId });
+      }
+
+      const adminRef = doc(db, 'admins', trimmedUid);
+      const adminSnap = await getDoc(adminRef);
+      if (input.role === 'admin' && !adminSnap.exists()) {
+        await setDoc(adminRef, {
+          uid: trimmedUid,
+          createdAt: serverTimestamp(),
+        });
+      } else if (
+        input.role !== 'admin' &&
+        adminSnap.exists() &&
+        trimmedUid !== auth.currentUser?.uid
+      ) {
+        await deleteDoc(adminRef);
       }
     }
   } catch (error) {

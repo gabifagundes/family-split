@@ -107,7 +107,7 @@ function FamilySplitApp() {
     setDataLoading(true);
 
     const isBootstrapped =
-      (email ?? '').toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase();
+      (email ?? '').trim().toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase();
 
     async function verifyAccess() {
       try {
@@ -318,6 +318,11 @@ function FamilySplitApp() {
             <a href="#conta" className="whitespace-nowrap shrink-0 transition-colors hover:text-slate-900 dark:hover:text-slate-100">
               Conta
             </a>
+            {isAdmin && (
+              <a href="#admin" className="whitespace-nowrap shrink-0 font-semibold text-teal-700 transition-colors hover:text-teal-800 dark:text-teal-400 dark:hover:text-teal-300">
+                Admin
+              </a>
+            )}
           </nav>
 
           <div className="flex shrink-0 items-center gap-2">

@@ -115,4 +115,4 @@ export const FIELD_LIMITS = {
   idMax: 128,
 } as const;
 
-export const BOOTSTRAPPED_ADMIN_EMAIL = 'gabriela.fagundes@navgar.com';
+export const BOOTSTRAPPED_ADMIN_EMAIL = 'gabiipfagundes@gmail.com';

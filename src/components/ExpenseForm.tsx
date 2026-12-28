@@ -1,5 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Plus, Save, X } from 'lucide-react';
+import * as Collapsible from '@radix-ui/react-collapsible';
+import { ChevronDown, Plus, Save, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { toast } from 'sonner';
@@ -46,6 +47,7 @@ export function ExpenseForm({
   const activeFamilies = useMemo(() => families.filter((f) => f.active), [families]);
   const [participants, setParticipants] = useState<Record<string, ParticipationMode>>({});
   const [participantError, setParticipantError] = useState<string | null>(null);
+  const [splitOpen, setSplitOpen] = useState(false);
 
   const defaultPayerId = useMemo(() => {
     if (editingBill) return editingBill.paidByFamilyId;
@@ -138,6 +140,7 @@ export function ExpenseForm({
     const computedShares = computeSharesByFamily(activeFamilies, participants);
     if (getTotalShares(computedShares) <= 0) {
       setParticipantError('Selecione pelo menos uma família para dividir a despesa.');
+      setSplitOpen(true);
       return;
     }
     setParticipantError(null);
@@ -350,106 +353,123 @@ export function ExpenseForm({
           </div>
         </div>
 
-        {/* Participação por família */}
-        <div className="border-t border-slate-100 pt-4 dark:border-slate-800">
+        {/* Participação por família (acordeão) */}
+        <Collapsible.Root
+          open={splitOpen}
+          onOpenChange={setSplitOpen}
+          className="border-t border-slate-100 pt-4 dark:border-slate-800"
+        >
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                Quem entra na divisão
-              </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                {totalShares} {totalShares === 1 ? 'pessoa no total' : 'pessoas no total'}
-                {amountCents > 0 && totalShares > 0
-                  ? ` · ${formatBRL(Math.round(amountCents / totalShares))} por pessoa`
-                  : ''}
-              </p>
-            </div>
+            <Collapsible.Trigger
+              type="button"
+              className="group flex min-w-0 flex-1 items-center justify-between gap-2 rounded-lg py-1 pr-1 text-left transition-colors hover:bg-slate-50/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 dark:hover:bg-slate-800/50"
+            >
+              <div className="min-w-0">
+                <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                  Quem entra na divisão
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  {totalShares} {totalShares === 1 ? 'pessoa no total' : 'pessoas no total'}
+                  {amountCents > 0 && totalShares > 0
+                    ? ` · ${formatBRL(Math.round(amountCents / totalShares))} por pessoa`
+                    : ''}
+                </p>
+              </div>
+              <ChevronDown
+                className={`h-4 w-4 shrink-0 text-slate-500 transition-transform duration-200 dark:text-slate-400 ${
+                  splitOpen ? 'rotate-180' : ''
+                }`}
+                aria-hidden="true"
+              />
+            </Collapsible.Trigger>
 
-            <div className="flex items-center gap-1.5">
+            <div className="flex shrink-0 items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => setAllModes('with_kids')}
-                className="min-h-[34px] rounded-md border border-slate-200 bg-slate-50 px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
+                className="min-h-[34px] rounded-md border border-slate-200 bg-slate-50 px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
               >
                 Todos + crianças
               </button>
               <button
                 type="button"
                 onClick={() => setAllModes('adult_only')}
-                className="min-h-[34px] rounded-md border border-slate-200 bg-slate-50 px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
+                className="min-h-[34px] rounded-md border border-slate-200 bg-slate-50 px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
               >
                 Só adultos
               </button>
             </div>
           </div>
 
-          <div className="mt-3 divide-y divide-slate-100 rounded-lg border border-slate-200 dark:divide-slate-800 dark:border-slate-800">
-            {activeFamilies.map((family) => {
-              const mode = participants[family.id] ?? 'with_kids';
-              const shareCount = getFamilySharesForMode(family, mode);
-              const familyCents = previewSplit[family.id] ?? 0;
+          <Collapsible.Content className="collapsible-content">
+            <div className="mt-3 divide-y divide-slate-100 rounded-lg border border-slate-200 dark:divide-slate-800 dark:border-slate-800">
+              {activeFamilies.map((family) => {
+                const mode = participants[family.id] ?? 'with_kids';
+                const shareCount = getFamilySharesForMode(family, mode);
+                const familyCents = previewSplit[family.id] ?? 0;
 
-              return (
-                <div
-                  key={family.id}
-                  className="flex flex-col gap-3 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between"
-                >
-                  <div className="min-w-0">
-                    <div className="flex items-baseline gap-2">
-                      <span className="truncate text-sm font-medium text-slate-900 dark:text-slate-100">
-                        {family.name}
-                      </span>
-                      <span className="shrink-0 text-xs text-slate-500 dark:text-slate-400">
-                        {shareCount} {shareCount === 1 ? 'cota' : 'cotas'}
-                        {amountCents > 0 && shareCount > 0 ? ` · ${formatBRL(familyCents)}` : ''}
-                      </span>
-                    </div>
-                    <p className="text-xs text-slate-500 dark:text-slate-400">
-                      {family.adultName} ·{' '}
-                      {family.kidsCount === 0
-                        ? 'sem crianças'
-                        : `${family.kidsCount} ${family.kidsCount === 1 ? 'criança' : 'crianças'}`}
-                    </p>
-                  </div>
-
+                return (
                   <div
-                    role="group"
-                    aria-label={`Participação de ${family.name}`}
-                    className="grid grid-cols-3 gap-1 rounded-lg bg-slate-100 p-1 sm:w-auto sm:shrink-0 dark:bg-slate-800"
+                    key={family.id}
+                    className="flex flex-col gap-3 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between"
                   >
-                    {MODE_OPTIONS.map((opt) => {
-                      const active = mode === opt.value;
-                      const disabledOption = opt.value === 'with_kids' && family.kidsCount === 0;
-                      return (
-                        <button
-                          key={opt.value}
-                          type="button"
-                          disabled={disabledOption}
-                          onClick={() => {
-                            setParticipants((prev) => ({ ...prev, [family.id]: opt.value }));
-                            setParticipantError(null);
-                          }}
-                          className={`min-h-[38px] whitespace-nowrap rounded-md px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 disabled:cursor-not-allowed disabled:opacity-40 sm:px-3 ${
-                            active
-                              ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-950 dark:text-teal-300'
-                              : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
-                          }`}
-                        >
-                          <span className="sm:hidden">{opt.shortLabel}</span>
-                          <span className="hidden sm:inline">{opt.label}</span>
-                        </button>
-                      );
-                    })}
+                    <div className="min-w-0">
+                      <div className="flex items-baseline gap-2">
+                        <span className="truncate text-sm font-medium text-slate-900 dark:text-slate-100">
+                          {family.name}
+                        </span>
+                        <span className="shrink-0 text-xs text-slate-500 dark:text-slate-400">
+                          {shareCount} {shareCount === 1 ? 'cota' : 'cotas'}
+                          {amountCents > 0 && shareCount > 0 ? ` · ${formatBRL(familyCents)}` : ''}
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        {family.adultName} ·{' '}
+                        {family.kidsCount === 0
+                          ? 'sem crianças'
+                          : `${family.kidsCount} ${family.kidsCount === 1 ? 'criança' : 'crianças'}`}
+                      </p>
+                    </div>
+
+                    <div
+                      role="group"
+                      aria-label={`Participação de ${family.name}`}
+                      className="grid grid-cols-3 gap-1 rounded-lg bg-slate-100 p-1 sm:w-auto sm:shrink-0 dark:bg-slate-800"
+                    >
+                      {MODE_OPTIONS.map((opt) => {
+                        const active = mode === opt.value;
+                        const disabledOption = opt.value === 'with_kids' && family.kidsCount === 0;
+                        return (
+                          <button
+                            key={opt.value}
+                            type="button"
+                            disabled={disabledOption}
+                            onClick={() => {
+                              setParticipants((prev) => ({ ...prev, [family.id]: opt.value }));
+                              setParticipantError(null);
+                            }}
+                            className={`min-h-[38px] whitespace-nowrap rounded-md px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 disabled:cursor-not-allowed disabled:opacity-40 sm:px-3 ${
+                              active
+                                ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-950 dark:text-teal-300'
+                                : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
+                            }`}
+                          >
+                            <span className="sm:hidden">{opt.shortLabel}</span>
+                            <span className="hidden sm:inline">{opt.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
-                </div>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
+          </Collapsible.Content>
 
           {participantError && (
             <p className="mt-2 text-xs text-rose-700 dark:text-rose-400">{participantError}</p>
           )}
-        </div>
+        </Collapsible.Root>
 
         <div>
           <label

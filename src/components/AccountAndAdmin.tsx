@@ -228,9 +228,10 @@ function AdminFamiliesSection({ user, families }: { user: User; families: Family
 
   return (
     <CollapsibleSection
+      id="admin"
       title="Cadastro de famílias"
       subtitle="Área exclusiva do administrador · Gerenciar adultos, crianças e acessos"
-      defaultOpen={families.length === 0}
+      defaultOpen={true}
       icon={<Users className="h-5 w-5" />}
     >
       <div className="space-y-6">
