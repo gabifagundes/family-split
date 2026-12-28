@@ -1,6 +1,7 @@
 import * as Dialog from '@radix-ui/react-dialog';
 import { X } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { useI18n } from '../../lib/i18n';
 
 interface ConfirmDialogProps {
   open: boolean;
@@ -20,13 +21,17 @@ export function ConfirmDialog({
   onOpenChange,
   title,
   description,
-  confirmLabel = 'Confirmar',
-  cancelLabel = 'Cancelar',
+  confirmLabel,
+  cancelLabel,
   destructive = false,
   loading = false,
   onConfirm,
   children,
 }: ConfirmDialogProps) {
+  const { t } = useI18n();
+  const resolvedConfirm = confirmLabel ?? t.common.confirm;
+  const resolvedCancel = cancelLabel ?? t.common.cancel;
+
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
@@ -37,7 +42,7 @@ export function ConfirmDialog({
               {title}
             </Dialog.Title>
             <Dialog.Close
-              aria-label="Fechar"
+              aria-label={t.common.close}
               className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
             >
               <X className="h-4 w-4" aria-hidden="true" />
@@ -57,7 +62,7 @@ export function ConfirmDialog({
                 disabled={loading}
                 className="min-h-[44px] rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
               >
-                {cancelLabel}
+                {resolvedCancel}
               </button>
             </Dialog.Close>
             <button
@@ -70,7 +75,7 @@ export function ConfirmDialog({
                   : 'bg-teal-700 hover:bg-teal-800 focus-visible:ring-teal-600 dark:bg-teal-600 dark:hover:bg-teal-500'
               }`}
             >
-              {loading ? 'Aguarde...' : confirmLabel}
+              {loading ? t.common.wait : resolvedConfirm}
             </button>
           </div>
         </Dialog.Content>

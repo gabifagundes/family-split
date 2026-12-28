@@ -1,120 +1,139 @@
 import { z } from 'zod';
 import { FIELD_LIMITS } from '../types';
+import { TRANSLATIONS, type Translations } from './i18n';
 import { parseBRLToCents } from './splitMath';
 
 const ID_PATTERN = /^[a-zA-Z0-9_-]*$/;
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
-export const loginSchema = z.object({
-  email: z
-    .string()
-    .trim()
-    .min(1, 'Informe seu e-mail.')
-    .email('Informe um e-mail válido.')
-    .max(160, 'E-mail muito longo.'),
-  password: z.string().min(6, 'A senha deve ter pelo menos 6 caracteres.').max(128),
-});
+export function createLoginSchema(v: Translations['validation']) {
+  return z.object({
+    email: z
+      .string()
+      .trim()
+      .min(1, v.emailRequired)
+      .email(v.emailInvalid)
+      .max(160, v.emailTooLong),
+    password: z.string().min(6, v.passwordMin).max(128, v.passwordTooLong),
+  });
+}
 
+export const loginSchema = createLoginSchema(TRANSLATIONS.pt.validation);
 export type LoginFormValues = z.infer<typeof loginSchema>;
 
-export const changePasswordSchema = z
-  .object({
-    currentPassword: z.string().min(6, 'Informe sua senha atual.').max(128),
-    newPassword: z
-      .string()
-      .min(6, 'A nova senha deve ter pelo menos 6 caracteres.')
-      .max(128, 'Senha muito longa.'),
-    confirmPassword: z.string().min(1, 'Confirme a nova senha.'),
-  })
-  .refine((data) => data.newPassword === data.confirmPassword, {
-    message: 'As senhas não coincidem.',
-    path: ['confirmPassword'],
-  })
-  .refine((data) => data.newPassword !== data.currentPassword, {
-    message: 'A nova senha deve ser diferente da senha atual.',
-    path: ['newPassword'],
-  });
+export function createChangePasswordSchema(v: Translations['validation']) {
+  return z
+    .object({
+      currentPassword: z.string().min(6, v.currentPasswordRequired).max(128, v.passwordTooLong),
+      newPassword: z.string().min(6, v.newPasswordMin).max(128, v.passwordTooLong),
+      confirmPassword: z.string().min(1, v.confirmPasswordRequired),
+    })
+    .refine((data) => data.newPassword === data.confirmPassword, {
+      message: v.passwordsMismatch,
+      path: ['confirmPassword'],
+    })
+    .refine((data) => data.newPassword !== data.currentPassword, {
+      message: v.passwordSameAsCurrent,
+      path: ['newPassword'],
+    });
+}
 
+export const changePasswordSchema = createChangePasswordSchema(TRANSLATIONS.pt.validation);
 export type ChangePasswordFormValues = z.infer<typeof changePasswordSchema>;
 
-export const familySchema = z.object({
-  name: z
-    .string()
-    .trim()
-    .min(FIELD_LIMITS.familyNameMin, `Mínimo de ${FIELD_LIMITS.familyNameMin} caracteres.`)
-    .max(FIELD_LIMITS.familyNameMax, `Máximo de ${FIELD_LIMITS.familyNameMax} caracteres.`),
-  adultName: z
-    .string()
-    .trim()
-    .min(FIELD_LIMITS.adultNameMin, `Mínimo de ${FIELD_LIMITS.adultNameMin} caracteres.`)
-    .max(FIELD_LIMITS.adultNameMax, `Máximo de ${FIELD_LIMITS.adultNameMax} caracteres.`),
-  kidsCount: z
-    .number({ message: 'Informe um número válido.' })
-    .int('Use um número inteiro.')
-    .min(FIELD_LIMITS.kidsMin, 'Não pode ser negativo.')
-    .max(FIELD_LIMITS.kidsMax, `Máximo de ${FIELD_LIMITS.kidsMax} crianças.`),
-  ownerUid: z
-    .string()
-    .trim()
-    .max(FIELD_LIMITS.idMax, 'UID muito longo.')
-    .regex(ID_PATTERN, 'UID deve conter apenas letras, números, _ ou -.'),
-  role: z.enum(['admin', 'member']),
-  active: z.boolean(),
-});
+export function createFamilySchema(v: Translations['validation']) {
+  return z.object({
+    name: z
+      .string()
+      .trim()
+      .min(FIELD_LIMITS.familyNameMin, v.minChars(FIELD_LIMITS.familyNameMin))
+      .max(FIELD_LIMITS.familyNameMax, v.maxChars(FIELD_LIMITS.familyNameMax)),
+    adultName: z
+      .string()
+      .trim()
+      .min(FIELD_LIMITS.adultNameMin, v.minChars(FIELD_LIMITS.adultNameMin))
+      .max(FIELD_LIMITS.adultNameMax, v.maxChars(FIELD_LIMITS.adultNameMax)),
+    kidsCount: z
+      .number({ message: v.validNumber })
+      .int(v.integerNumber)
+      .min(FIELD_LIMITS.kidsMin, v.nonNegative)
+      .max(FIELD_LIMITS.kidsMax, v.maxKids(FIELD_LIMITS.kidsMax)),
+    ownerUid: z
+      .string()
+      .trim()
+      .max(FIELD_LIMITS.idMax, v.uidTooLong)
+      .regex(ID_PATTERN, v.uidPattern),
+    role: z.enum(['admin', 'member']),
+    language: z.enum(['pt', 'en', 'de']),
+    active: z.boolean(),
+  });
+}
 
+export const familySchema = createFamilySchema(TRANSLATIONS.pt.validation);
 export type FamilyFormValues = z.infer<typeof familySchema>;
 
-export const billSchema = z.object({
-  title: z
-    .string()
-    .trim()
-    .min(FIELD_LIMITS.billTitleMin, 'Descreva a despesa (mínimo 2 caracteres).')
-    .max(FIELD_LIMITS.billTitleMax, `Máximo de ${FIELD_LIMITS.billTitleMax} caracteres.`),
-  category: z.enum([
-    'alimentacao',
-    'hospedagem',
-    'transporte',
-    'lazer',
-    'saude',
-    'casa',
-    'outros',
-  ]),
-  amountText: z
-    .string()
-    .trim()
-    .min(1, 'Informe o valor em reais.')
-    .refine((val) => {
-      const cents = parseBRLToCents(val);
-      return cents !== null && cents >= FIELD_LIMITS.amountMinCents && cents <= FIELD_LIMITS.amountMaxCents;
-    }, 'Informe um valor válido entre R$ 0,01 e R$ 1.000.000,00.'),
-  paidByFamilyId: z.string().min(1, 'Selecione qual família pagou.'),
-  date: z.string().regex(DATE_PATTERN, 'Escolha uma data válida.'),
-  notes: z
-    .string()
-    .trim()
-    .max(FIELD_LIMITS.notesMax, `Máximo de ${FIELD_LIMITS.notesMax} caracteres.`),
-});
-
-export type BillFormValues = z.infer<typeof billSchema>;
-
-export const settlementSchema = z
-  .object({
-    fromFamilyId: z.string().min(1, 'Selecione quem pagou.'),
-    toFamilyId: z.string().min(1, 'Selecione quem recebeu.'),
+export function createBillSchema(v: Translations['validation']) {
+  return z.object({
+    title: z
+      .string()
+      .trim()
+      .min(FIELD_LIMITS.billTitleMin, v.titleRequired)
+      .max(FIELD_LIMITS.billTitleMax, v.maxChars(FIELD_LIMITS.billTitleMax)),
+    category: z.enum([
+      'alimentacao',
+      'hospedagem',
+      'transporte',
+      'lazer',
+      'saude',
+      'casa',
+      'outros',
+    ]),
     amountText: z
       .string()
       .trim()
-      .min(1, 'Informe o valor pago.')
+      .min(1, v.amountRequired)
       .refine((val) => {
         const cents = parseBRLToCents(val);
-        return cents !== null && cents >= FIELD_LIMITS.amountMinCents && cents <= FIELD_LIMITS.amountMaxCents;
-      }, 'Informe um valor válido entre R$ 0,01 e R$ 1.000.000,00.'),
-    date: z.string().regex(DATE_PATTERN, 'Escolha uma data válida.'),
-    notes: z.string().trim().max(FIELD_LIMITS.notesMax, `Máximo de ${FIELD_LIMITS.notesMax} caracteres.`),
-  })
-  .refine((data) => data.fromFamilyId !== data.toFamilyId, {
-    message: 'As famílias devem ser diferentes.',
-    path: ['toFamilyId'],
+        return (
+          cents !== null &&
+          cents >= FIELD_LIMITS.amountMinCents &&
+          cents <= FIELD_LIMITS.amountMaxCents
+        );
+      }, v.amountRange),
+    paidByFamilyId: z.string().min(1, v.payerRequired),
+    date: z.string().regex(DATE_PATTERN, v.dateInvalid),
+    notes: z.string().trim().max(FIELD_LIMITS.notesMax, v.maxChars(FIELD_LIMITS.notesMax)),
   });
+}
 
+export const billSchema = createBillSchema(TRANSLATIONS.pt.validation);
+export type BillFormValues = z.infer<typeof billSchema>;
+
+export function createSettlementSchema(v: Translations['validation']) {
+  return z
+    .object({
+      fromFamilyId: z.string().min(1, v.fromFamilyRequired),
+      toFamilyId: z.string().min(1, v.toFamilyRequired),
+      amountText: z
+        .string()
+        .trim()
+        .min(1, v.amountRequired)
+        .refine((val) => {
+          const cents = parseBRLToCents(val);
+          return (
+            cents !== null &&
+            cents >= FIELD_LIMITS.amountMinCents &&
+            cents <= FIELD_LIMITS.amountMaxCents
+          );
+        }, v.amountRange),
+      date: z.string().regex(DATE_PATTERN, v.dateInvalid),
+      notes: z.string().trim().max(FIELD_LIMITS.notesMax, v.maxChars(FIELD_LIMITS.notesMax)),
+    })
+    .refine((data) => data.fromFamilyId !== data.toFamilyId, {
+      message: v.familiesMustDiffer,
+      path: ['toFamilyId'],
+    });
+}
+
+export const settlementSchema = createSettlementSchema(TRANSLATIONS.pt.validation);
 export type SettlementFormValues = z.infer<typeof settlementSchema>;

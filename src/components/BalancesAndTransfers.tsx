@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import { getFriendlyFirestoreError } from '../lib/firebase';
 import { createSettlement } from '../lib/firestoreApi';
+import { useI18n } from '../lib/i18n';
 import { centsToInputBRL, formatBRL, parseBRLToCents, todayISO } from '../lib/splitMath';
 import type { FamilyBalance, SuggestedTransfer } from '../types';
 import { ConfirmDialog } from './ui/ConfirmDialog';
@@ -18,6 +19,7 @@ export function BalancesAndTransfers({
   transfers,
   myFamilyId,
 }: BalancesAndTransfersProps) {
+  const { language, t } = useI18n();
   const [selectedTransfer, setSelectedTransfer] = useState<SuggestedTransfer | null>(null);
   const [amountInput, setAmountInput] = useState('');
   const [dateInput, setDateInput] = useState(todayISO());
@@ -37,7 +39,7 @@ export function BalancesAndTransfers({
     if (!selectedTransfer) return;
     const cents = parseBRLToCents(amountInput);
     if (!cents) {
-      toast.error('Informe um valor válido em reais.');
+      toast.error(t.toasts.invalidAmount);
       return;
     }
 
@@ -52,10 +54,10 @@ export function BalancesAndTransfers({
         date: dateInput || todayISO(),
         notes: notesInput,
       });
-      toast.success('Pagamento registrado.');
+      toast.success(t.toasts.settlementSaved);
       setSelectedTransfer(null);
     } catch (error) {
-      toast.error(getFriendlyFirestoreError(error));
+      toast.error(getFriendlyFirestoreError(error, language));
     } finally {
       setSaving(false);
     }
@@ -63,18 +65,18 @@ export function BalancesAndTransfers({
 
   return (
     <section id="saldos" className="scroll-mt-20 grid grid-cols-1 gap-6 lg:grid-cols-2">
-      {/* Saldos de todos */}
+      {/* All balances */}
       <div className="rounded-xl border border-slate-200 bg-white p-5 sm:p-6 dark:border-slate-800 dark:bg-slate-900">
         <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-slate-100">
-          Saldos de todos
+          {t.balances.title}
         </h2>
         <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-          Valores positivos indicam quem tem a receber; negativos indicam quem deve.
+          {t.balances.subtitle}
         </p>
 
         {balances.length === 0 ? (
           <p className="mt-6 text-sm text-slate-500 dark:text-slate-400">
-            Nenhuma família cadastrada ainda.
+            {t.balances.emptyFamilies}
           </p>
         ) : (
           <ul className="mt-4 divide-y divide-slate-100 dark:divide-slate-800">
@@ -93,12 +95,14 @@ export function BalancesAndTransfers({
                       </span>
                       {isMe && (
                         <span className="ml-2 text-xs font-medium text-teal-700 dark:text-teal-400">
-                          sua família
+                          {t.balances.yourFamilyBadge}
                         </span>
                       )}
                       <p className="text-xs text-slate-500 dark:text-slate-400">
-                        {item.family.adultName} · {item.peopleCount}{' '}
-                        {item.peopleCount === 1 ? 'pessoa' : 'pessoas'}
+                        {item.family.adultName} ·{' '}
+                        {item.peopleCount === 1
+                          ? t.common.onePerson
+                          : t.common.peopleCount(item.peopleCount)}
                       </p>
                     </div>
 
@@ -116,7 +120,11 @@ export function BalancesAndTransfers({
                         {formatBRL(item.netCents)}
                       </p>
                       <p className="text-xs text-slate-500 dark:text-slate-400">
-                        {isPositive ? 'A receber' : isNegative ? 'A pagar' : 'Quitado'}
+                        {isPositive
+                          ? t.balances.receive
+                          : isNegative
+                            ? t.balances.pay
+                            : t.balances.settled}
                       </p>
                     </div>
                   </div>
@@ -140,44 +148,44 @@ export function BalancesAndTransfers({
         )}
       </div>
 
-      {/* Pagamentos pendentes */}
+      {/* Pending settlements */}
       <div className="rounded-xl border border-slate-200 bg-white p-5 sm:p-6 dark:border-slate-800 dark:bg-slate-900">
         <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-slate-100">
-          Pagamentos pendentes
+          {t.balances.pendingTitle}
         </h2>
         <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-          Sugestão com o menor número de transferências para zerar as contas.
+          {t.balances.pendingSubtitle}
         </p>
 
         {transfers.length === 0 ? (
           <div className="mt-6 flex items-center gap-3 rounded-lg bg-slate-50 px-4 py-5 text-sm text-slate-600 dark:bg-slate-800/50 dark:text-slate-300">
             <CheckCircle2 className="h-5 w-5 shrink-0 text-teal-700 dark:text-teal-400" aria-hidden="true" />
-            <span>Nenhum pagamento pendente. Todos os saldos estão quitados.</span>
+            <span>{t.balances.nonePending}</span>
           </div>
         ) : (
           <ul className="mt-4 divide-y divide-slate-100 dark:divide-slate-800">
-            {transfers.map((t) => (
+            {transfers.map((tr) => (
               <li
-                key={`${t.fromFamilyId}-${t.toFamilyId}`}
+                key={`${tr.fromFamilyId}-${tr.toFamilyId}`}
                 className="flex flex-col gap-3 py-3.5 first:pt-1 last:pb-1 sm:flex-row sm:items-center sm:justify-between"
               >
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-1.5 text-sm text-slate-900 dark:text-slate-100">
-                    <span className="font-medium">{t.fromFamilyName}</span>
+                    <span className="font-medium">{tr.fromFamilyName}</span>
                     <ArrowRight className="h-3.5 w-3.5 shrink-0 text-slate-400" aria-hidden="true" />
-                    <span className="font-medium">{t.toFamilyName}</span>
+                    <span className="font-medium">{tr.toFamilyName}</span>
                   </div>
                   <p className="mt-0.5 font-mono text-base font-semibold tabular-nums text-rose-700 dark:text-rose-400">
-                    {formatBRL(t.amountCents)}
+                    {formatBRL(tr.amountCents)}
                   </p>
                 </div>
 
                 <button
                   type="button"
-                  onClick={() => openSettlement(t)}
+                  onClick={() => openSettlement(tr)}
                   className="min-h-[40px] shrink-0 rounded-lg border border-teal-700/30 bg-teal-50 px-3.5 text-xs font-semibold text-teal-800 transition-colors hover:bg-teal-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 dark:border-teal-500/40 dark:bg-teal-950/60 dark:text-teal-300 dark:hover:bg-teal-900/60"
                 >
-                  Registrar pagamento
+                  {t.balances.registerPayment}
                 </button>
               </li>
             ))}
@@ -185,19 +193,19 @@ export function BalancesAndTransfers({
         )}
       </div>
 
-      {/* Diálogo Radix para registrar pagamento */}
+      {/* Radix dialog to record payment */}
       <ConfirmDialog
         open={selectedTransfer !== null}
         onOpenChange={(open) => {
           if (!open) setSelectedTransfer(null);
         }}
-        title="Registrar pagamento"
+        title={t.balances.dialogTitle}
         description={
           selectedTransfer
-            ? `Confirmar transferência de ${selectedTransfer.fromFamilyName} para ${selectedTransfer.toFamilyName}.`
+            ? t.balances.dialogDescription(selectedTransfer.fromFamilyName, selectedTransfer.toFamilyName)
             : ''
         }
-        confirmLabel="Confirmar pagamento"
+        confirmLabel={t.balances.confirmPayment}
         loading={saving}
         onConfirm={handleConfirmSettlement}
       >
@@ -207,7 +215,7 @@ export function BalancesAndTransfers({
               htmlFor="settle-amount"
               className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300"
             >
-              Valor pago (R$)
+              {t.balances.amountPaidLabel}
             </label>
             <input
               id="settle-amount"
@@ -224,7 +232,7 @@ export function BalancesAndTransfers({
               htmlFor="settle-date"
               className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300"
             >
-              Data do pagamento
+              {t.balances.paymentDateLabel}
             </label>
             <input
               id="settle-date"
@@ -240,12 +248,12 @@ export function BalancesAndTransfers({
               htmlFor="settle-notes"
               className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300"
             >
-              Comprovante / observação (opcional)
+              {t.balances.notesLabel}
             </label>
             <input
               id="settle-notes"
               type="text"
-              placeholder="Ex.: Pix enviado"
+              placeholder={t.balances.notesPlaceholder}
               maxLength={500}
               value={notesInput}
               onChange={(e) => setNotesInput(e.target.value)}

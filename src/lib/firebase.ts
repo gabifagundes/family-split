@@ -2,6 +2,8 @@ import { initializeApp } from 'firebase/app';
 import { getAuth } from 'firebase/auth';
 import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
+import type { LanguageCode } from '../types';
+import { TRANSLATIONS } from './i18n';
 
 const app = initializeApp(firebaseConfig);
 
@@ -75,7 +77,11 @@ export function isQuotaExceededError(error: unknown): boolean {
   return msg.toLowerCase().includes('quota exceeded');
 }
 
-export function getFirebaseAuthErrorMessage(error: unknown): string {
+export function getFirebaseAuthErrorMessage(
+  error: unknown,
+  language: LanguageCode = 'pt',
+): string {
+  const e = TRANSLATIONS[language].auth.errors;
   const code =
     typeof error === 'object' && error !== null && 'code' in error
       ? String((error as { code?: unknown }).code)
@@ -85,36 +91,40 @@ export function getFirebaseAuthErrorMessage(error: unknown): string {
     case 'auth/invalid-credential':
     case 'auth/wrong-password':
     case 'auth/user-not-found':
-      return 'E-mail ou senha incorretos.';
+      return e.invalidCredential;
     case 'auth/invalid-email':
-      return 'Informe um endereço de e-mail válido.';
+      return e.invalidEmail;
     case 'auth/too-many-requests':
-      return 'Muitas tentativas seguidas. Aguarde alguns instantes e tente novamente.';
+      return e.tooManyRequests;
     case 'auth/user-disabled':
-      return 'Esta conta foi desativada pelo administrador.';
+      return e.userDisabled;
     case 'auth/network-request-failed':
-      return 'Sem conexão com a internet. Verifique sua rede e tente novamente.';
+      return e.networkFailed;
     case 'auth/operation-not-allowed':
-      return 'O login por e-mail e senha ainda não está ativado no Console do Firebase (Authentication → Sign-in method → E-mail/senha).';
+      return e.operationNotAllowed;
     case 'auth/requires-recent-login':
-      return 'Por segurança, informe sua senha atual para concluir a alteração.';
+      return e.requiresRecentLogin;
     case 'auth/weak-password':
-      return 'Escolha uma senha mais forte (mínimo de 6 caracteres).';
+      return e.weakPassword;
     default:
-      return 'Não foi possível concluir a autenticação. Tente novamente.';
+      return e.genericAuth;
   }
 }
 
-export function getFriendlyFirestoreError(error: unknown): string {
+export function getFriendlyFirestoreError(
+  error: unknown,
+  language: LanguageCode = 'pt',
+): string {
+  const e = TRANSLATIONS[language].auth.errors;
   const msg = error instanceof Error ? error.message : String(error);
   if (msg.toLowerCase().includes('quota exceeded')) {
-    return 'Cota diária gratuita do Firestore atingida. A cota é renovada à meia-noite (horário do Pacífico).';
+    return e.quotaExceeded;
   }
   if (msg.toLowerCase().includes('missing or insufficient permissions')) {
-    return 'Sem permissão para esta ação. Confirme se seu e-mail foi verificado e se sua conta está cadastrada no grupo.';
+    return e.permissionDenied;
   }
   if (msg.toLowerCase().includes('offline')) {
-    return 'Sem conexão com o banco de dados. Tente novamente em instantes.';
+    return e.offline;
   }
-  return 'Não foi possível salvar os dados. Tente novamente.';
+  return e.genericSave;
 }

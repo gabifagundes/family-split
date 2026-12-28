@@ -4,19 +4,9 @@ import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { getFriendlyFirestoreError } from '../lib/firebase';
 import { deleteBillRecord } from '../lib/firestoreApi';
-import {
-  formatBRL,
-  formatDateBR,
-  formatMonthBR,
-  getTotalShares,
-  splitAmountByShares,
-} from '../lib/splitMath';
-import {
-  CATEGORY_LABELS,
-  PARTICIPATION_LABELS,
-  type Bill,
-  type Family,
-} from '../types';
+import { useI18n } from '../lib/i18n';
+import { formatBRL, getTotalShares, splitAmountByShares } from '../lib/splitMath';
+import type { Bill, Family } from '../types';
 import { ConfirmDialog } from './ui/ConfirmDialog';
 import { SelectField } from './ui/SelectField';
 
@@ -31,6 +21,7 @@ interface BillsListProps {
 type TypeFilter = 'all' | 'expense' | 'settlement';
 
 export function BillsList({ bills, families, currentUid, isAdmin, onEditBill }: BillsListProps) {
+  const { language, t, formatDate, formatMonth } = useI18n();
   const [searchTerm, setSearchTerm] = useState('');
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('all');
   const [monthFilter, setMonthFilter] = useState('all');
@@ -48,10 +39,10 @@ export function BillsList({ bills, families, currentUid, isAdmin, onEditBill }: 
       b.localeCompare(a),
     );
     return [
-      { value: 'all', label: 'Todos os meses' },
-      ...keys.map((k) => ({ value: k, label: formatMonthBR(k) })),
+      { value: 'all', label: t.bills.allMonths },
+      ...keys.map((k) => ({ value: k, label: formatMonth(k) })),
     ];
-  }, [bills]);
+  }, [bills, t.bills.allMonths, formatMonth]);
 
   const filtered = useMemo(() => {
     const query = searchTerm.trim().toLowerCase();
@@ -60,7 +51,7 @@ export function BillsList({ bills, families, currentUid, isAdmin, onEditBill }: 
       if (monthFilter !== 'all' && bill.monthKey !== monthFilter) return false;
       if (query) {
         const payerName = familyMap.get(bill.paidByFamilyId)?.name.toLowerCase() ?? '';
-        const catLabel = CATEGORY_LABELS[bill.category].toLowerCase();
+        const catLabel = t.categories[bill.category].toLowerCase();
         const hit =
           bill.title.toLowerCase().includes(query) ||
           payerName.includes(query) ||
@@ -70,7 +61,7 @@ export function BillsList({ bills, families, currentUid, isAdmin, onEditBill }: 
       }
       return true;
     });
-  }, [bills, typeFilter, monthFilter, searchTerm, familyMap]);
+  }, [bills, typeFilter, monthFilter, searchTerm, familyMap, t.categories]);
 
   async function handleDeleteConfirm() {
     if (!billToDelete) return;
@@ -78,11 +69,11 @@ export function BillsList({ bills, families, currentUid, isAdmin, onEditBill }: 
     try {
       await deleteBillRecord(billToDelete.id);
       toast.success(
-        billToDelete.type === 'settlement' ? 'Acerto excluído.' : 'Despesa excluída.',
+        billToDelete.type === 'settlement' ? t.toasts.settlementDeleted : t.toasts.expenseDeleted,
       );
       setBillToDelete(null);
     } catch (error) {
-      toast.error(getFriendlyFirestoreError(error));
+      toast.error(getFriendlyFirestoreError(error, language));
     } finally {
       setDeleting(false);
     }
@@ -96,24 +87,24 @@ export function BillsList({ bills, families, currentUid, isAdmin, onEditBill }: 
       <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-slate-100">
-            Contas e histórico
+            {t.bills.title}
           </h2>
           <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-            {filtered.length} {filtered.length === 1 ? 'registro encontrado' : 'registros encontrados'}. Toque em um item para ver a divisão por família.
+            {t.bills.countSubtitle(filtered.length)}
           </p>
         </div>
 
         {/* Segmented filter control */}
         <div
           role="group"
-          aria-label="Filtrar tipo de lançamento"
+          aria-label={t.bills.filterGroupAria}
           className="grid grid-cols-3 gap-1 rounded-lg bg-slate-100 p-1 sm:inline-flex dark:bg-slate-800"
         >
           {(
             [
-              { value: 'all', label: 'Todas' },
-              { value: 'expense', label: 'Despesas' },
-              { value: 'settlement', label: 'Acertos' },
+              { value: 'all', label: t.bills.filterAll },
+              { value: 'expense', label: t.bills.filterExpenses },
+              { value: 'settlement', label: t.bills.filterSettlements },
             ] as { value: TypeFilter; label: string }[]
           ).map((tab) => (
             <button
@@ -132,7 +123,7 @@ export function BillsList({ bills, families, currentUid, isAdmin, onEditBill }: 
         </div>
       </div>
 
-      {/* Busca e filtro por mês */}
+      {/* Search and month filter */}
       <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div className="relative sm:col-span-2">
           <Search
@@ -143,8 +134,8 @@ export function BillsList({ bills, families, currentUid, isAdmin, onEditBill }: 
             type="search"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Buscar por descrição, família ou categoria..."
-            aria-label="Buscar contas"
+            placeholder={t.bills.searchPlaceholder}
+            aria-label={t.bills.searchAria}
             className="h-11 w-full rounded-lg border border-slate-300 bg-white pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
           />
         </div>
@@ -153,17 +144,15 @@ export function BillsList({ bills, families, currentUid, isAdmin, onEditBill }: 
             value={monthFilter}
             onValueChange={setMonthFilter}
             options={monthOptions}
-            ariaLabel="Filtrar por mês"
+            ariaLabel={t.bills.monthFilterAria}
           />
         </div>
       </div>
 
-      {/* Lista de contas */}
+      {/* Bills list */}
       {filtered.length === 0 ? (
         <div className="mt-6 rounded-lg bg-slate-50 px-4 py-10 text-center text-sm text-slate-500 dark:bg-slate-800/40 dark:text-slate-400">
-          {bills.length === 0
-            ? 'Nenhuma conta lançada ainda. Use o formulário acima para registrar a primeira despesa.'
-            : 'Nenhum registro encontrado com os filtros selecionados.'}
+          {bills.length === 0 ? t.bills.emptyNone : t.bills.emptyFiltered}
         </div>
       ) : (
         <ul className="mt-4 divide-y divide-slate-100 dark:divide-slate-800">
@@ -174,6 +163,8 @@ export function BillsList({ bills, families, currentUid, isAdmin, onEditBill }: 
             const isSettlement = bill.type === 'settlement';
             const totalShares = getTotalShares(bill.sharesByFamily);
             const splitCents = splitAmountByShares(bill.amountCents, bill.sharesByFamily);
+            const payerName = payer?.name ?? t.common.familyFallback;
+            const receiverName = receiver?.name ?? t.common.familyFallback;
 
             return (
               <li key={bill.id}>
@@ -185,10 +176,10 @@ export function BillsList({ bills, families, currentUid, isAdmin, onEditBill }: 
                           {bill.title}
                         </p>
                         <p className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">
-                          {formatDateBR(bill.date)} · {CATEGORY_LABELS[bill.category]} ·{' '}
+                          {formatDate(bill.date)} · {t.categories[bill.category]} ·{' '}
                           {isSettlement
-                            ? `${payer?.name ?? 'Família'} pagou para ${receiver?.name ?? 'Família'}`
-                            : `Pago por ${payer?.name ?? 'Família'}`}
+                            ? t.bills.settlementLine(payerName, receiverName)
+                            : t.bills.paidByLine(payerName)}
                         </p>
                       </div>
 
@@ -205,7 +196,9 @@ export function BillsList({ bills, families, currentUid, isAdmin, onEditBill }: 
                           </span>
                           {!isSettlement && totalShares > 0 && (
                             <span className="block text-[11px] text-slate-500 dark:text-slate-400">
-                              {totalShares} {totalShares === 1 ? 'cota' : 'cotas'}
+                              {totalShares === 1
+                                ? t.common.oneShare
+                                : t.common.sharesCount(totalShares)}
                             </span>
                           )}
                         </div>
@@ -222,8 +215,7 @@ export function BillsList({ bills, families, currentUid, isAdmin, onEditBill }: 
                       {!isSettlement ? (
                         <div className="space-y-1.5">
                           <p className="font-medium text-slate-700 dark:text-slate-200">
-                            Divisão por família ({totalShares}{' '}
-                            {totalShares === 1 ? 'pessoa' : 'pessoas'})
+                            {t.bills.splitHeader(totalShares)}
                           </p>
                           <div className="grid grid-cols-1 gap-1 sm:grid-cols-2">
                             {Object.entries(bill.participants).map(([familyId, mode]) => {
@@ -236,11 +228,11 @@ export function BillsList({ bills, families, currentUid, isAdmin, onEditBill }: 
                                   className="flex items-center justify-between gap-2 text-slate-600 dark:text-slate-300"
                                 >
                                   <span className="truncate">
-                                    {fam?.name ?? 'Família'} · {PARTICIPATION_LABELS[mode]}
+                                    {fam?.name ?? t.common.familyFallback} · {t.participation[mode]}
                                     {shares > 0 ? ` (${shares})` : ''}
                                   </span>
                                   <span className="shrink-0 font-mono tabular-nums">
-                                    {mode === 'out' ? 'R$ 0,00' : formatBRL(cents)}
+                                    {mode === 'out' ? formatBRL(0) : formatBRL(cents)}
                                   </span>
                                 </div>
                               );
@@ -249,21 +241,13 @@ export function BillsList({ bills, families, currentUid, isAdmin, onEditBill }: 
                         </div>
                       ) : (
                         <p className="text-slate-600 dark:text-slate-300">
-                          Pagamento de acerto registrado entre{' '}
-                          <strong className="font-medium text-slate-900 dark:text-slate-100">
-                            {payer?.name ?? 'Família'}
-                          </strong>{' '}
-                          e{' '}
-                          <strong className="font-medium text-slate-900 dark:text-slate-100">
-                            {receiver?.name ?? 'Família'}
-                          </strong>
-                          .
+                          {t.bills.settlementDetail(payerName, receiverName)}
                         </p>
                       )}
 
                       {bill.notes && (
                         <p className="mt-2.5 border-t border-slate-200 pt-2 text-slate-600 dark:border-slate-700 dark:text-slate-300">
-                          Observação: {bill.notes}
+                          {t.bills.notesPrefix} {bill.notes}
                         </p>
                       )}
 
@@ -276,7 +260,7 @@ export function BillsList({ bills, families, currentUid, isAdmin, onEditBill }: 
                               className="flex min-h-[36px] items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
                             >
                               <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                              Editar
+                              {t.common.edit}
                             </button>
                           )}
                           <button
@@ -285,7 +269,7 @@ export function BillsList({ bills, families, currentUid, isAdmin, onEditBill }: 
                             className="flex min-h-[36px] items-center gap-1.5 rounded-md border border-rose-200 bg-white px-3 text-xs font-medium text-rose-700 hover:bg-rose-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-600 dark:border-rose-900/60 dark:bg-slate-900 dark:text-rose-400 dark:hover:bg-rose-950/50"
                           >
                             <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                            Excluir
+                            {t.common.delete}
                           </button>
                         </div>
                       )}
@@ -303,13 +287,17 @@ export function BillsList({ bills, families, currentUid, isAdmin, onEditBill }: 
         onOpenChange={(open) => {
           if (!open) setBillToDelete(null);
         }}
-        title={billToDelete?.type === 'settlement' ? 'Excluir acerto?' : 'Excluir despesa?'}
+        title={
+          billToDelete?.type === 'settlement'
+            ? t.bills.deleteSettlementTitle
+            : t.bills.deleteExpenseTitle
+        }
         description={
           billToDelete
-            ? `Tem certeza de que deseja excluir "${billToDelete.title}" (${formatBRL(billToDelete.amountCents)})? Os saldos serão recalculados imediatamente.`
+            ? t.bills.deleteDescription(billToDelete.title, formatBRL(billToDelete.amountCents))
             : ''
         }
-        confirmLabel="Sim, excluir"
+        confirmLabel={t.bills.confirmDelete}
         destructive
         loading={deleting}
         onConfirm={handleDeleteConfirm}

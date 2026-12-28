@@ -7,6 +7,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { useI18n } from '../lib/i18n';
 import { formatBRL } from '../lib/splitMath';
 import type { MonthlySpending } from '../types';
 
@@ -17,11 +18,17 @@ interface MonthlyChartProps {
 }
 
 export function MonthlyChart({ data, hasMyFamily, theme }: MonthlyChartProps) {
+  const { t, formatMonth } = useI18n();
   const isDark = theme === 'dark';
   const gridColor = isDark ? '#1e293b' : '#e2e8f0';
   const tickColor = isDark ? '#94a3b8' : '#64748b';
   const groupBarColor = isDark ? '#2dd4bf' : '#0f766e';
   const familyBarColor = isDark ? '#94a3b8' : '#64748b';
+
+  const localizedData = data.map((item) => ({
+    ...item,
+    label: formatMonth(item.monthKey),
+  }));
 
   return (
     <section
@@ -31,14 +38,14 @@ export function MonthlyChart({ data, hasMyFamily, theme }: MonthlyChartProps) {
       <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-slate-100">
-            Gastos por mês
+            {t.chart.title}
           </h2>
           <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-            Acompanhamento mensal das despesas compartilhadas (acertos não entram no total).
+            {t.chart.subtitle}
           </p>
         </div>
 
-        {data.length > 0 && (
+        {localizedData.length > 0 && (
           <div className="flex items-center gap-4 text-xs text-slate-600 dark:text-slate-400">
             <span className="inline-flex items-center gap-1.5">
               <span
@@ -46,7 +53,7 @@ export function MonthlyChart({ data, hasMyFamily, theme }: MonthlyChartProps) {
                 style={{ backgroundColor: groupBarColor }}
                 aria-hidden="true"
               />
-              Total do grupo
+              {t.chart.groupTotal}
             </span>
             {hasMyFamily && (
               <span className="inline-flex items-center gap-1.5">
@@ -55,21 +62,21 @@ export function MonthlyChart({ data, hasMyFamily, theme }: MonthlyChartProps) {
                   style={{ backgroundColor: familyBarColor }}
                   aria-hidden="true"
                 />
-                Sua família
+                {t.chart.yourFamily}
               </span>
             )}
           </div>
         )}
       </div>
 
-      {data.length === 0 ? (
+      {localizedData.length === 0 ? (
         <div className="mt-6 rounded-lg bg-slate-50 px-4 py-10 text-center text-sm text-slate-500 dark:bg-slate-800/40 dark:text-slate-400">
-          Lance sua primeira despesa para visualizar o gráfico de gastos por mês.
+          {t.chart.empty}
         </div>
       ) : (
         <div className="mt-6 h-64 w-full sm:h-72">
           <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+            <BarChart data={localizedData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
               <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={gridColor} />
               <XAxis
                 dataKey="label"
@@ -96,7 +103,7 @@ export function MonthlyChart({ data, hasMyFamily, theme }: MonthlyChartProps) {
                 formatter={(value: unknown, name: unknown) => {
                   const num = typeof value === 'number' ? value : Number(value ?? 0);
                   const cents = Math.round(num * 100);
-                  const label = name === 'totalBRL' ? 'Total do grupo' : 'Sua família';
+                  const label = name === 'totalBRL' ? t.chart.groupTotal : t.chart.yourFamily;
                   return [formatBRL(cents), label];
                 }}
               />

@@ -14,6 +14,18 @@ export type BillType = 'expense' | 'settlement';
 
 export type FamilyRole = 'admin' | 'member';
 
+export type LanguageCode = 'pt' | 'en' | 'de';
+
+export const LANGUAGE_OPTIONS: { value: LanguageCode; label: string; shortLabel: string; htmlLang: string }[] = [
+  { value: 'pt', label: 'Português', shortLabel: 'PT', htmlLang: 'pt-BR' },
+  { value: 'en', label: 'English', shortLabel: 'EN', htmlLang: 'en' },
+  { value: 'de', label: 'Deutsch', shortLabel: 'DE', htmlLang: 'de' },
+];
+
+export function isLanguageCode(value: unknown): value is LanguageCode {
+  return value === 'pt' || value === 'en' || value === 'de';
+}
+
 export interface Family {
   id: string;
   name: string;
@@ -22,6 +34,7 @@ export interface Family {
   ownerUid: string;
   role: FamilyRole;
   active: boolean;
+  language: LanguageCode;
   createdAt?: Date | null;
   updatedAt?: Date | null;
 }

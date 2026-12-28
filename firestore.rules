@@ -53,13 +53,14 @@ service cloud.firestore {
     // --- Validation Blueprints ---
     function isValidFamily(data) {
       return data.keys().hasAll(['name', 'adultName', 'kidsCount', 'ownerUid', 'role', 'active', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['name', 'adultName', 'kidsCount', 'ownerUid', 'role', 'active', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'adultName', 'kidsCount', 'ownerUid', 'role', 'active', 'language', 'createdAt', 'updatedAt'])
         && data.name is string && data.name.size() >= 2 && data.name.size() <= 60
         && data.adultName is string && data.adultName.size() >= 2 && data.adultName.size() <= 60
         && data.kidsCount is int && data.kidsCount >= 0 && data.kidsCount <= 15
         && data.ownerUid is string && data.ownerUid.size() <= 128 && data.ownerUid.matches('^[a-zA-Z0-9_\\-]*$')
         && data.role in ['admin', 'member']
         && data.active is bool
+        && (!('language' in data) || data.language in ['pt', 'en', 'de'])
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -113,9 +114,10 @@ service cloud.firestore {
 
     function isValidUserPrivateInfo(data, uid) {
       return data.keys().hasAll(['uid', 'email', 'updatedAt'])
-        && data.keys().hasOnly(['uid', 'email', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'language', 'updatedAt'])
         && data.uid == uid
         && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && (!('language' in data) || data.language in ['pt', 'en', 'de'])
         && data.updatedAt is timestamp;
     }
 
@@ -171,7 +173,7 @@ service cloud.firestore {
         && isValidUserPrivateInfo(incoming(), uid)
         && incoming().uid == existing().uid
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'updatedAt'])
+        && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'language', 'updatedAt'])
         && (isOwner(uid) || isAdmin());
       allow delete: if isValidId(uid) && isValidId(docId) && isAdmin();
     }
@@ -193,8 +195,8 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && isMember()
         && (
-          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'adultName', 'kidsCount', 'ownerUid', 'role', 'active', 'updatedAt'])) ||
-          (existing().ownerUid == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'adultName', 'kidsCount', 'updatedAt']))
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'adultName', 'kidsCount', 'ownerUid', 'role', 'active', 'language', 'updatedAt'])) ||
+          (existing().ownerUid == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'adultName', 'kidsCount', 'language', 'updatedAt']))
         );
       allow delete: if isValidId(familyId) && isAdmin();
     }

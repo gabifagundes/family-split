@@ -36,6 +36,11 @@
           "type": "boolean",
           "description": "Indica se a família está ativa no grupo."
         },
+        "language": {
+          "type": "string",
+          "description": "Idioma preferido do membro da família.",
+          "enum": ["pt", "en", "de"]
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",
@@ -202,6 +207,11 @@
           "type": "string",
           "format": "email",
           "maxLength": 160
+        },
+        "language": {
+          "type": "string",
+          "description": "Idioma preferido do usuário (pt, en, de).",
+          "enum": ["pt", "en", "de"]
         },
         "updatedAt": {
           "type": "string",

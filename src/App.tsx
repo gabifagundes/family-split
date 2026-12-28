@@ -1,6 +1,6 @@
 import { onAuthStateChanged, signOut, type User } from 'firebase/auth';
 import { LogOut } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Toaster, toast } from 'sonner';
 import { AccountAndAdmin } from './components/AccountAndAdmin';
 import { BalancesAndTransfers } from './components/BalancesAndTransfers';
@@ -8,22 +8,36 @@ import { BillsList } from './components/BillsList';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ExpenseForm } from './components/ExpenseForm';
 import { FamilySummaryCard } from './components/FamilySummaryCard';
+import { LanguageSelect } from './components/LanguageSelect';
 import { LoginView, NoAccessView, VerifyEmailView } from './components/LoginView';
 import { MonthlyChart } from './components/MonthlyChart';
 import { ThemeToggle } from './components/ThemeToggle';
 import { auth, getFriendlyFirestoreError, testConnection } from './lib/firebase';
 import {
   checkUserAccess,
+  saveUserLanguage,
   subscribeBills,
   subscribeFamilies,
   syncPrivateUserInfo,
 } from './lib/firestoreApi';
 import {
+  getHtmlLang,
+  getInitialLanguage,
+  I18nProvider,
+  LANGUAGE_STORAGE_KEY,
+  TRANSLATIONS,
+} from './lib/i18n';
+import {
   computeBalances,
   computeMonthlySpending,
   computeSuggestedTransfers,
 } from './lib/splitMath';
-import { BOOTSTRAPPED_ADMIN_EMAIL, type Bill, type Family } from './types';
+import {
+  BOOTSTRAPPED_ADMIN_EMAIL,
+  type Bill,
+  type Family,
+  type LanguageCode,
+} from './types';
 
 function useTheme() {
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
@@ -51,8 +65,21 @@ function useTheme() {
   return { theme, toggleTheme };
 }
 
+function persistLanguageLocally(lang: LanguageCode) {
+  try {
+    localStorage.setItem(LANGUAGE_STORAGE_KEY, lang);
+  } catch {
+    // ignore storage errors
+  }
+  if (typeof document !== 'undefined') {
+    document.documentElement.lang = getHtmlLang(lang);
+  }
+}
+
 function FamilySplitApp() {
   const { theme, toggleTheme } = useTheme();
+  const [language, setLanguageState] = useState<LanguageCode>(() => getInitialLanguage());
+  const loadedUserLangRef = useRef<boolean>(false);
 
   const [authReady, setAuthReady] = useState(false);
   const [user, setUser] = useState<User | null>(null);
@@ -69,17 +96,25 @@ function FamilySplitApp() {
   const [dataLoading, setDataLoading] = useState(true);
   const [editingBill, setEditingBill] = useState<Bill | null>(null);
 
-  // Teste inicial de conexão ao Firestore
+  const t = TRANSLATIONS[language];
+
+  // Keep <html lang="..."> synced with selected language
+  useEffect(() => {
+    persistLanguageLocally(language);
+  }, [language]);
+
+  // Initial Firestore connection check
   useEffect(() => {
     void testConnection();
   }, []);
 
-  // Monitora sessão do Firebase Authentication
+  // Monitor Firebase Auth session
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (nextUser) => {
       setUser(nextUser);
       setAuthReady(true);
       if (!nextUser) {
+        loadedUserLangRef.current = false;
         setAccessChecked(false);
         setIsAdmin(false);
         setIsMember(false);
@@ -96,7 +131,7 @@ function FamilySplitApp() {
   const email = user?.email ?? null;
   const emailVerified = Boolean(user?.emailVerified);
 
-  // Checa permissão (admin ou membro) somente após login com e-mail verificado
+  // Verify access (admin or member) and load user's saved language preference
   useEffect(() => {
     if (!authReady || !uid || !emailVerified) {
       setAccessChecked(false);
@@ -111,7 +146,7 @@ function FamilySplitApp() {
 
     async function verifyAccess() {
       try {
-        const { isAdminDoc, memberFamilyId: famId } = await checkUserAccess(uid!);
+        const { isAdminDoc, memberFamilyId: famId, userLanguage } = await checkUserAccess(uid!);
         if (cancelled) return;
         const adminFlag = isBootstrapped || isAdminDoc;
         setIsAdmin(adminFlag);
@@ -119,14 +154,26 @@ function FamilySplitApp() {
         setMemberFamilyId(famId);
         setAccessChecked(true);
 
+        if (userLanguage) {
+          loadedUserLangRef.current = true;
+          setLanguageState(userLanguage);
+        }
+
         if (email) {
-          void syncPrivateUserInfo(uid!, email).catch(() => {
-            // Sincronização auxiliar não deve bloquear o acesso
-          });
+          void syncPrivateUserInfo(uid!, email, userLanguage ?? getInitialLanguage())
+            .then((resolvedLang) => {
+              if (!cancelled && !loadedUserLangRef.current) {
+                loadedUserLangRef.current = true;
+                setLanguageState(resolvedLang);
+              }
+            })
+            .catch(() => {
+              // Auxiliary sync must not block access
+            });
         }
       } catch (error) {
         if (cancelled) return;
-        toast.error(getFriendlyFirestoreError(error));
+        toast.error(getFriendlyFirestoreError(error, getInitialLanguage()));
         setAccessChecked(true);
         setIsAdmin(isBootstrapped);
         setIsMember(isBootstrapped);
@@ -140,7 +187,7 @@ function FamilySplitApp() {
     };
   }, [authReady, uid, email, emailVerified, emailVerifiedTick, accessRetryTick]);
 
-  // Listeners em tempo real de families e bills
+  // Real-time listeners for families and bills
   useEffect(() => {
     if (!authReady || !uid || !emailVerified || !accessChecked || !isMember) {
       return;
@@ -164,7 +211,7 @@ function FamilySplitApp() {
         markLoaded();
       },
       (err) => {
-        toast.error(getFriendlyFirestoreError(err));
+        toast.error(getFriendlyFirestoreError(err, getInitialLanguage()));
         familiesLoaded = true;
         markLoaded();
       },
@@ -177,7 +224,7 @@ function FamilySplitApp() {
         markLoaded();
       },
       (err) => {
-        toast.error(getFriendlyFirestoreError(err));
+        toast.error(getFriendlyFirestoreError(err, getInitialLanguage()));
         billsLoaded = true;
         markLoaded();
       },
@@ -197,6 +244,34 @@ function FamilySplitApp() {
     }
     return families.find((f) => f.ownerUid === uid) ?? null;
   }, [families, memberFamilyId, uid]);
+
+  // If user has no saved user-level language yet, inherit their family's language configured by admin
+  useEffect(() => {
+    if (!loadedUserLangRef.current && myFamily?.language) {
+      loadedUserLangRef.current = true;
+      setLanguageState(myFamily.language);
+    }
+  }, [myFamily]);
+
+  const handleLanguageChange = useCallback(
+    (nextLang: LanguageCode) => {
+      loadedUserLangRef.current = true;
+      setLanguageState(nextLang);
+      persistLanguageLocally(nextLang);
+
+      if (uid && emailVerified) {
+        const ownedFamilyId = myFamily && myFamily.ownerUid === uid ? myFamily.id : null;
+        void saveUserLanguage(uid, email, nextLang, ownedFamilyId)
+          .then(() => {
+            toast.success(TRANSLATIONS[nextLang].toasts.languageUpdated);
+          })
+          .catch(() => {
+            toast.error(TRANSLATIONS[nextLang].toasts.languageSaveError);
+          });
+      }
+    },
+    [uid, email, emailVerified, myFamily],
+  );
 
   const balances = useMemo(() => computeBalances(families, bills), [families, bills]);
   const transfers = useMemo(() => computeSuggestedTransfers(balances), [balances]);
@@ -221,186 +296,187 @@ function FamilySplitApp() {
   async function handleSignOut() {
     try {
       await signOut(auth);
-      toast.success('Você saiu da sua conta.');
+      toast.success(t.toasts.signedOut);
     } catch {
-      toast.error('Não foi possível encerrar a sessão.');
+      toast.error(t.toasts.signOutError);
     }
   }
 
-  // Carregando estado inicial de autenticação
+  let content: React.ReactNode;
+
   if (!authReady) {
-    return (
+    content = (
       <div className="flex min-h-screen items-center justify-center bg-slate-50 dark:bg-slate-950">
-        <p className="text-sm text-slate-500 dark:text-slate-400">Carregando...</p>
+        <p className="text-sm text-slate-500 dark:text-slate-400">{t.common.loading}</p>
       </div>
     );
-  }
-
-  // Tela de login (sem cadastro aberto)
-  if (!user) {
-    return (
+  } else if (!user) {
+    content = (
       <>
         <Toaster richColors position="top-center" theme={theme} />
         <LoginView theme={theme} onToggleTheme={toggleTheme} />
       </>
     );
-  }
-
-  // Verificação de e-mail obrigatória para segurança do grupo
-  if (!user.emailVerified) {
-    return (
+  } else if (!user.emailVerified) {
+    content = (
       <>
         <Toaster richColors position="top-center" theme={theme} />
         <VerifyEmailView
           user={user}
           theme={theme}
           onToggleTheme={toggleTheme}
-          onVerified={() => setEmailVerifiedTick((t) => t + 1)}
+          onVerified={() => setEmailVerifiedTick((tick) => tick + 1)}
         />
       </>
     );
-  }
-
-  // Checando vínculo com o grupo
-  if (!accessChecked) {
-    return (
+  } else if (!accessChecked) {
+    content = (
       <div className="flex min-h-screen items-center justify-center bg-slate-50 dark:bg-slate-950">
-        <p className="text-sm text-slate-500 dark:text-slate-400">Verificando acesso ao grupo...</p>
+        <p className="text-sm text-slate-500 dark:text-slate-400">{t.common.checkingAccess}</p>
       </div>
     );
-  }
-
-  // Usuário autenticado mas ainda não vinculado pelo administrador
-  if (!isMember) {
-    return (
+  } else if (!isMember) {
+    content = (
       <>
         <Toaster richColors position="top-center" theme={theme} />
         <NoAccessView
           user={user}
           theme={theme}
           onToggleTheme={toggleTheme}
-          onRetry={() => setAccessRetryTick((t) => t + 1)}
+          onRetry={() => setAccessRetryTick((tick) => tick + 1)}
         />
       </>
+    );
+  } else {
+    content = (
+      <div className="min-h-screen bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+        <Toaster richColors position="top-center" theme={theme} />
+
+        {/* Compact top bar (3 zones) */}
+        <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/90 backdrop-blur-md dark:border-slate-800/80 dark:bg-slate-950/90">
+          <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6 lg:gap-8">
+            <a
+              href="#resumo"
+              className="font-display whitespace-nowrap shrink-0 text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100"
+            >
+              Family Split
+            </a>
+
+            <nav
+              aria-label={t.nav.label}
+              className="hidden items-center gap-6 text-sm font-medium text-slate-600 md:flex dark:text-slate-400"
+            >
+              <a href="#resumo" className="whitespace-nowrap shrink-0 transition-colors hover:text-slate-900 dark:hover:text-slate-100">
+                {t.nav.summary}
+              </a>
+              <a href="#lancar" className="whitespace-nowrap shrink-0 transition-colors hover:text-slate-900 dark:hover:text-slate-100">
+                {t.nav.expenses}
+              </a>
+              <a href="#saldos" className="whitespace-nowrap shrink-0 transition-colors hover:text-slate-900 dark:hover:text-slate-100">
+                {t.nav.balances}
+              </a>
+              <a href="#contas" className="whitespace-nowrap shrink-0 transition-colors hover:text-slate-900 dark:hover:text-slate-100">
+                {t.nav.history}
+              </a>
+              <a href="#conta" className="whitespace-nowrap shrink-0 transition-colors hover:text-slate-900 dark:hover:text-slate-100">
+                {t.nav.account}
+              </a>
+              {isAdmin && (
+                <a href="#admin" className="whitespace-nowrap shrink-0 font-semibold text-teal-700 transition-colors hover:text-teal-800 dark:text-teal-400 dark:hover:text-teal-300">
+                  {t.nav.admin}
+                </a>
+              )}
+            </nav>
+
+            <div className="flex shrink-0 items-center gap-2">
+              <LanguageSelect value={language} onChange={handleLanguageChange} />
+              <ThemeToggle theme={theme} onToggle={toggleTheme} />
+              <button
+                type="button"
+                onClick={handleSignOut}
+                aria-label={t.common.signOut}
+                className="flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-100"
+              >
+                <LogOut className="h-4 w-4" aria-hidden="true" />
+                <span className="hidden sm:inline">{t.common.signOut}</span>
+              </button>
+            </div>
+          </div>
+        </header>
+
+        {/* Single-page content */}
+        <main className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6 sm:py-8">
+          {dataLoading ? (
+            <div className="space-y-4">
+              <div className="h-32 animate-pulse rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900" />
+              <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                {[0, 1, 2, 3].map((idx) => (
+                  <div
+                    key={idx}
+                    className="h-20 animate-pulse rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900"
+                  />
+                ))}
+              </div>
+              <div className="h-64 animate-pulse rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900" />
+            </div>
+          ) : (
+            <>
+              <FamilySummaryCard
+                myBalance={myBalance}
+                allBalances={balances}
+                bills={bills}
+                activeFamiliesCount={activeFamiliesCount}
+                isAdmin={isAdmin}
+              />
+
+              <ExpenseForm
+                families={families}
+                myFamilyId={myFamily?.id ?? null}
+                editingBill={editingBill}
+                onCancelEdit={() => setEditingBill(null)}
+              />
+
+              <BalancesAndTransfers
+                balances={balances}
+                transfers={transfers}
+                myFamilyId={myFamily?.id ?? null}
+              />
+
+              <MonthlyChart
+                data={monthlyData}
+                hasMyFamily={Boolean(myFamily)}
+                theme={theme}
+              />
+
+              <BillsList
+                bills={bills}
+                families={families}
+                currentUid={user.uid}
+                isAdmin={isAdmin}
+                onEditBill={handleEditBill}
+              />
+
+              <AccountAndAdmin
+                user={user}
+                isAdmin={isAdmin}
+                families={families}
+                onChangeUserLanguage={handleLanguageChange}
+              />
+            </>
+          )}
+        </main>
+
+        <footer className="border-t border-slate-200 py-6 text-center text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
+          {t.nav.footer}
+        </footer>
+      </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
-      <Toaster richColors position="top-center" theme={theme} />
-
-      {/* Barra superior compacta (3 zonas) */}
-      <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/90 backdrop-blur-md dark:border-slate-800/80 dark:bg-slate-950/90">
-        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6 lg:gap-8">
-          <a
-            href="#resumo"
-            className="font-display whitespace-nowrap shrink-0 text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100"
-          >
-            Family Split
-          </a>
-
-          <nav
-            aria-label="Seções"
-            className="hidden items-center gap-6 text-sm font-medium text-slate-600 md:flex dark:text-slate-400"
-          >
-            <a href="#resumo" className="whitespace-nowrap shrink-0 transition-colors hover:text-slate-900 dark:hover:text-slate-100">
-              Resumo
-            </a>
-            <a href="#lancar" className="whitespace-nowrap shrink-0 transition-colors hover:text-slate-900 dark:hover:text-slate-100">
-              Despesas
-            </a>
-            <a href="#saldos" className="whitespace-nowrap shrink-0 transition-colors hover:text-slate-900 dark:hover:text-slate-100">
-              Saldos
-            </a>
-            <a href="#contas" className="whitespace-nowrap shrink-0 transition-colors hover:text-slate-900 dark:hover:text-slate-100">
-              Histórico
-            </a>
-            <a href="#conta" className="whitespace-nowrap shrink-0 transition-colors hover:text-slate-900 dark:hover:text-slate-100">
-              Conta
-            </a>
-            {isAdmin && (
-              <a href="#admin" className="whitespace-nowrap shrink-0 font-semibold text-teal-700 transition-colors hover:text-teal-800 dark:text-teal-400 dark:hover:text-teal-300">
-                Admin
-              </a>
-            )}
-          </nav>
-
-          <div className="flex shrink-0 items-center gap-2">
-            <ThemeToggle theme={theme} onToggle={toggleTheme} />
-            <button
-              type="button"
-              onClick={handleSignOut}
-              aria-label="Sair da conta"
-              className="flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-100"
-            >
-              <LogOut className="h-4 w-4" aria-hidden="true" />
-              <span className="hidden sm:inline">Sair</span>
-            </button>
-          </div>
-        </div>
-      </header>
-
-      {/* Conteúdo em página única */}
-      <main className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6 sm:py-8">
-        {dataLoading ? (
-          <div className="space-y-4">
-            <div className="h-32 animate-pulse rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900" />
-            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-              {[0, 1, 2, 3].map((idx) => (
-                <div
-                  key={idx}
-                  className="h-20 animate-pulse rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900"
-                />
-              ))}
-            </div>
-            <div className="h-64 animate-pulse rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900" />
-          </div>
-        ) : (
-          <>
-            <FamilySummaryCard
-              myBalance={myBalance}
-              allBalances={balances}
-              bills={bills}
-              activeFamiliesCount={activeFamiliesCount}
-              isAdmin={isAdmin}
-            />
-
-            <ExpenseForm
-              families={families}
-              myFamilyId={myFamily?.id ?? null}
-              editingBill={editingBill}
-              onCancelEdit={() => setEditingBill(null)}
-            />
-
-            <BalancesAndTransfers
-              balances={balances}
-              transfers={transfers}
-              myFamilyId={myFamily?.id ?? null}
-            />
-
-            <MonthlyChart
-              data={monthlyData}
-              hasMyFamily={Boolean(myFamily)}
-              theme={theme}
-            />
-
-            <BillsList
-              bills={bills}
-              families={families}
-              currentUid={user.uid}
-              isAdmin={isAdmin}
-              onEditBill={handleEditBill}
-            />
-
-            <AccountAndAdmin user={user} isAdmin={isAdmin} families={families} />
-          </>
-        )}
-      </main>
-
-      <footer className="border-t border-slate-200 py-6 text-center text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
-        Family Split · Divisão justa por pessoa em reais (R$)
-      </footer>
-    </div>
+    <I18nProvider language={language} setLanguage={handleLanguageChange}>
+      {content}
+    </I18nProvider>
   );
 }
 

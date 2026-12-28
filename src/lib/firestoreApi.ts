@@ -13,7 +13,15 @@ import {
   type Timestamp,
   type Unsubscribe,
 } from 'firebase/firestore';
-import type { Bill, BillCategory, Family, FamilyRole, ParticipationMode } from '../types';
+import {
+  isLanguageCode,
+  type Bill,
+  type BillCategory,
+  type Family,
+  type FamilyRole,
+  type LanguageCode,
+  type ParticipationMode,
+} from '../types';
 import { auth, db, handleFirestoreError, OperationType } from './firebase';
 
 function toDate(value: unknown): Date | null {
@@ -34,9 +42,11 @@ function makeDocId(prefix: string): string {
 export async function checkUserAccess(uid: string): Promise<{
   isAdminDoc: boolean;
   memberFamilyId: string | null;
+  userLanguage: LanguageCode | null;
 }> {
   let isAdminDoc = false;
   let memberFamilyId: string | null = null;
+  let userLanguage: LanguageCode | null = null;
 
   try {
     const adminSnap = await getDoc(doc(db, 'admins', uid));
@@ -55,10 +65,26 @@ export async function checkUserAccess(uid: string): Promise<{
     handleFirestoreError(error, OperationType.GET, `members/${uid}`);
   }
 
-  return { isAdminDoc, memberFamilyId };
+  try {
+    const infoSnap = await getDoc(doc(db, 'users', uid, 'private', 'info'));
+    if (infoSnap.exists()) {
+      const lang = infoSnap.data()?.language;
+      if (isLanguageCode(lang)) {
+        userLanguage = lang;
+      }
+    }
+  } catch {
+    // Non-blocking fallback when private info doc doesn't exist yet
+  }
+
+  return { isAdminDoc, memberFamilyId, userLanguage };
 }
 
-export async function syncPrivateUserInfo(uid: string, email: string): Promise<void> {
+export async function syncPrivateUserInfo(
+  uid: string,
+  email: string,
+  defaultLanguage: LanguageCode = 'pt',
+): Promise<LanguageCode> {
   const path = `users/${uid}/private/info`;
   try {
     const ref = doc(db, 'users', uid, 'private', 'info');
@@ -67,11 +93,57 @@ export async function syncPrivateUserInfo(uid: string, email: string): Promise<v
       await setDoc(ref, {
         uid,
         email: email.slice(0, 160),
+        language: defaultLanguage,
         updatedAt: serverTimestamp(),
       });
-    } else if (snap.data()?.email !== email) {
+      return defaultLanguage;
+    }
+    const data = snap.data();
+    const existingLang = isLanguageCode(data?.language) ? data.language : null;
+    const updates: Record<string, unknown> = {};
+    if (data?.email !== email) {
+      updates.email = email.slice(0, 160);
+    }
+    if (!existingLang) {
+      updates.language = defaultLanguage;
+    }
+    if (Object.keys(updates).length > 0) {
+      updates.updatedAt = serverTimestamp();
+      await updateDoc(ref, updates);
+    }
+    return existingLang ?? defaultLanguage;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function saveUserLanguage(
+  uid: string,
+  email: string | null,
+  language: LanguageCode,
+  ownedFamilyId?: string | null,
+): Promise<void> {
+  const path = `users/${uid}/private/info`;
+  try {
+    const ref = doc(db, 'users', uid, 'private', 'info');
+    const snap = await getDoc(ref);
+    if (snap.exists()) {
       await updateDoc(ref, {
+        language,
+        updatedAt: serverTimestamp(),
+      });
+    } else if (email) {
+      await setDoc(ref, {
+        uid,
         email: email.slice(0, 160),
+        language,
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    if (ownedFamilyId) {
+      await updateDoc(doc(db, 'families', ownedFamilyId), {
+        language,
         updatedAt: serverTimestamp(),
       });
     }
@@ -103,6 +175,7 @@ export function subscribeFamilies(
           ownerUid: String(data.ownerUid ?? ''),
           role: data.role === 'admin' ? 'admin' : 'member',
           active: Boolean(data.active),
+          language: isLanguageCode(data.language) ? data.language : 'pt',
           createdAt: toDate(data.createdAt),
           updatedAt: toDate(data.updatedAt),
         };
@@ -179,6 +252,7 @@ export interface SaveFamilyInput {
   ownerUid: string;
   role: FamilyRole;
   active: boolean;
+  language: LanguageCode;
 }
 
 export async function createFamily(input: SaveFamilyInput): Promise<string> {
@@ -192,6 +266,7 @@ export async function createFamily(input: SaveFamilyInput): Promise<string> {
       ownerUid: input.ownerUid.trim(),
       role: input.role,
       active: input.active,
+      language: input.language,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
@@ -208,6 +283,18 @@ export async function createFamily(input: SaveFamilyInput): Promise<string> {
           uid: trimmedUid,
           createdAt: serverTimestamp(),
         });
+      }
+      try {
+        const infoRef = doc(db, 'users', trimmedUid, 'private', 'info');
+        const infoSnap = await getDoc(infoRef);
+        if (infoSnap.exists()) {
+          await updateDoc(infoRef, {
+            language: input.language,
+            updatedAt: serverTimestamp(),
+          });
+        }
+      } catch {
+        // User info doc may not exist until their first sign-in
       }
     }
 
@@ -227,6 +314,7 @@ export async function updateFamilyAdmin(familyId: string, input: SaveFamilyInput
       ownerUid: input.ownerUid.trim(),
       role: input.role,
       active: input.active,
+      language: input.language,
       updatedAt: serverTimestamp(),
     });
 
@@ -257,6 +345,19 @@ export async function updateFamilyAdmin(familyId: string, input: SaveFamilyInput
         trimmedUid !== auth.currentUser?.uid
       ) {
         await deleteDoc(adminRef);
+      }
+
+      try {
+        const infoRef = doc(db, 'users', trimmedUid, 'private', 'info');
+        const infoSnap = await getDoc(infoRef);
+        if (infoSnap.exists()) {
+          await updateDoc(infoRef, {
+            language: input.language,
+            updatedAt: serverTimestamp(),
+          });
+        }
+      } catch {
+        // User info doc may not exist until their first sign-in
       }
     }
   } catch (error) {

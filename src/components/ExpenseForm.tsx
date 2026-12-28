@@ -6,7 +6,8 @@ import { Controller, useForm } from 'react-hook-form';
 import { toast } from 'sonner';
 import { getFriendlyFirestoreError } from '../lib/firebase';
 import { createExpense, updateExpense } from '../lib/firestoreApi';
-import { billSchema, type BillFormValues } from '../lib/schemas';
+import { useI18n } from '../lib/i18n';
+import { createBillSchema, type BillFormValues } from '../lib/schemas';
 import {
   centsToInputBRL,
   computeSharesByFamily,
@@ -32,11 +33,7 @@ interface ExpenseFormProps {
   onCancelEdit: () => void;
 }
 
-const MODE_OPTIONS: { value: ParticipationMode; label: string; shortLabel: string }[] = [
-  { value: 'with_kids', label: 'Adulto + crianças', shortLabel: '+ Crianças' },
-  { value: 'adult_only', label: 'Só o adulto', shortLabel: 'Só adulto' },
-  { value: 'out', label: 'Fora', shortLabel: 'Fora' },
-];
+const MODE_ORDER: ParticipationMode[] = ['with_kids', 'adult_only', 'out'];
 
 export function ExpenseForm({
   families,
@@ -44,10 +41,13 @@ export function ExpenseForm({
   editingBill,
   onCancelEdit,
 }: ExpenseFormProps) {
+  const { language, t } = useI18n();
   const activeFamilies = useMemo(() => families.filter((f) => f.active), [families]);
   const [participants, setParticipants] = useState<Record<string, ParticipationMode>>({});
   const [participantError, setParticipantError] = useState<string | null>(null);
   const [splitOpen, setSplitOpen] = useState(false);
+
+  const schema = useMemo(() => createBillSchema(t.validation), [t.validation]);
 
   const defaultPayerId = useMemo(() => {
     if (editingBill) return editingBill.paidByFamilyId;
@@ -63,7 +63,7 @@ export function ExpenseForm({
     reset,
     formState: { errors, isSubmitting },
   } = useForm<BillFormValues>({
-    resolver: zodResolver(billSchema),
+    resolver: zodResolver(schema),
     defaultValues: {
       title: '',
       category: 'alimentacao',
@@ -74,7 +74,6 @@ export function ExpenseForm({
     },
   });
 
-  // Inicializa o formulário e a lista de participação ao trocar entre criar/editar ou carregar famílias
   useEffect(() => {
     if (editingBill) {
       reset({
@@ -96,9 +95,10 @@ export function ExpenseForm({
         title: '',
         category: 'alimentacao',
         amountText: '',
-        paidByFamilyId: myFamilyId && activeFamilies.some((f) => f.id === myFamilyId)
-          ? myFamilyId
-          : activeFamilies[0]?.id ?? '',
+        paidByFamilyId:
+          myFamilyId && activeFamilies.some((f) => f.id === myFamilyId)
+            ? myFamilyId
+            : activeFamilies[0]?.id ?? '',
         date: todayISO(),
         notes: '',
       });
@@ -139,7 +139,7 @@ export function ExpenseForm({
 
     const computedShares = computeSharesByFamily(activeFamilies, participants);
     if (getTotalShares(computedShares) <= 0) {
-      setParticipantError('Selecione pelo menos uma família para dividir a despesa.');
+      setParticipantError(t.expenseForm.selectAtLeastOne);
       setSplitOpen(true);
       return;
     }
@@ -162,7 +162,7 @@ export function ExpenseForm({
           sharesByFamily: computedShares,
           notes: values.notes,
         });
-        toast.success('Despesa atualizada.');
+        toast.success(t.toasts.expenseUpdated);
         onCancelEdit();
       } else {
         await createExpense({
@@ -175,7 +175,7 @@ export function ExpenseForm({
           sharesByFamily: computedShares,
           notes: values.notes,
         });
-        toast.success('Despesa salva.');
+        toast.success(t.toasts.expenseSaved);
         reset({
           title: '',
           category: values.category,
@@ -189,7 +189,7 @@ export function ExpenseForm({
         setParticipants(defaults);
       }
     } catch (error) {
-      toast.error(getFriendlyFirestoreError(error));
+      toast.error(getFriendlyFirestoreError(error, language));
     }
   }
 
@@ -200,10 +200,10 @@ export function ExpenseForm({
         className="scroll-mt-20 rounded-xl border border-slate-200 bg-white p-5 sm:p-6 dark:border-slate-800 dark:bg-slate-900"
       >
         <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-slate-100">
-          Lançar despesa
+          {t.expenseForm.emptyTitle}
         </h2>
         <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">
-          Cadastre pelo menos uma família ativa na seção de administração para começar a registrar despesas.
+          {t.expenseForm.emptyBody}
         </p>
       </section>
     );
@@ -217,10 +217,10 @@ export function ExpenseForm({
       <div className="flex items-start justify-between gap-4">
         <div>
           <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-slate-100">
-            {editingBill ? 'Editar despesa' : 'Lançar despesa'}
+            {editingBill ? t.expenseForm.editTitle : t.expenseForm.createTitle}
           </h2>
           <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-            A divisão é por pessoa (cada criança conta igual a um adulto).
+            {t.expenseForm.subtitle}
           </p>
         </div>
         {editingBill && (
@@ -230,7 +230,7 @@ export function ExpenseForm({
             className="flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
           >
             <X className="h-3.5 w-3.5" aria-hidden="true" />
-            Cancelar
+            {t.common.cancel}
           </button>
         )}
       </div>
@@ -242,12 +242,12 @@ export function ExpenseForm({
               htmlFor="bill-title"
               className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300"
             >
-              Descrição
+              {t.expenseForm.descriptionLabel}
             </label>
             <input
               id="bill-title"
               type="text"
-              placeholder="Ex.: Mercado da viagem, Pizza, Aluguel da casa"
+              placeholder={t.expenseForm.descriptionPlaceholder}
               {...register('title')}
               className="h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-teal-400"
             />
@@ -261,7 +261,7 @@ export function ExpenseForm({
               htmlFor="bill-amount"
               className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300"
             >
-              Valor (R$)
+              {t.expenseForm.amountLabel}
             </label>
             <input
               id="bill-amount"
@@ -283,7 +283,7 @@ export function ExpenseForm({
               htmlFor="bill-date"
               className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300"
             >
-              Data
+              {t.expenseForm.dateLabel}
             </label>
             <input
               id="bill-date"
@@ -303,7 +303,7 @@ export function ExpenseForm({
               htmlFor="bill-category"
               className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300"
             >
-              Categoria
+              {t.expenseForm.categoryLabel}
             </label>
             <Controller
               control={control}
@@ -313,8 +313,11 @@ export function ExpenseForm({
                   id="bill-category"
                   value={field.value}
                   onValueChange={field.onChange}
-                  options={EXPENSE_CATEGORIES.map((c) => ({ value: c.value, label: c.label }))}
-                  ariaLabel="Categoria da despesa"
+                  options={EXPENSE_CATEGORIES.map((c) => ({
+                    value: c.value,
+                    label: t.categories[c.value],
+                  }))}
+                  ariaLabel={t.expenseForm.categoryAria}
                 />
               )}
             />
@@ -325,7 +328,7 @@ export function ExpenseForm({
               htmlFor="bill-payer"
               className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300"
             >
-              Quem pagou
+              {t.expenseForm.payerLabel}
             </label>
             <Controller
               control={control}
@@ -340,8 +343,8 @@ export function ExpenseForm({
                     label: f.name,
                     sublabel: f.adultName,
                   }))}
-                  placeholder="Selecione a família"
-                  ariaLabel="Família que pagou"
+                  placeholder={t.expenseForm.payerPlaceholder}
+                  ariaLabel={t.expenseForm.payerAria}
                 />
               )}
             />
@@ -353,7 +356,7 @@ export function ExpenseForm({
           </div>
         </div>
 
-        {/* Participação por família (acordeão) */}
+        {/* Participation per family (accordion) */}
         <Collapsible.Root
           open={splitOpen}
           onOpenChange={setSplitOpen}
@@ -366,12 +369,12 @@ export function ExpenseForm({
             >
               <div className="min-w-0">
                 <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                  Quem entra na divisão
+                  {t.expenseForm.splitTitle}
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  {totalShares} {totalShares === 1 ? 'pessoa no total' : 'pessoas no total'}
+                  {t.expenseForm.totalPeople(totalShares)}
                   {amountCents > 0 && totalShares > 0
-                    ? ` · ${formatBRL(Math.round(amountCents / totalShares))} por pessoa`
+                    ? ` · ${t.expenseForm.perPerson(formatBRL(Math.round(amountCents / totalShares)))}`
                     : ''}
                 </p>
               </div>
@@ -389,14 +392,14 @@ export function ExpenseForm({
                 onClick={() => setAllModes('with_kids')}
                 className="min-h-[34px] rounded-md border border-slate-200 bg-slate-50 px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
               >
-                Todos + crianças
+                {t.expenseForm.allWithKids}
               </button>
               <button
                 type="button"
                 onClick={() => setAllModes('adult_only')}
                 className="min-h-[34px] rounded-md border border-slate-200 bg-slate-50 px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
               >
-                Só adultos
+                {t.expenseForm.adultsOnly}
               </button>
             </div>
           </div>
@@ -419,33 +422,37 @@ export function ExpenseForm({
                           {family.name}
                         </span>
                         <span className="shrink-0 text-xs text-slate-500 dark:text-slate-400">
-                          {shareCount} {shareCount === 1 ? 'cota' : 'cotas'}
+                          {shareCount === 1
+                            ? t.common.oneShare
+                            : t.common.sharesCount(shareCount)}
                           {amountCents > 0 && shareCount > 0 ? ` · ${formatBRL(familyCents)}` : ''}
                         </span>
                       </div>
                       <p className="text-xs text-slate-500 dark:text-slate-400">
                         {family.adultName} ·{' '}
                         {family.kidsCount === 0
-                          ? 'sem crianças'
-                          : `${family.kidsCount} ${family.kidsCount === 1 ? 'criança' : 'crianças'}`}
+                          ? t.common.noKids
+                          : family.kidsCount === 1
+                            ? t.common.oneKid
+                            : t.common.kidsCount(family.kidsCount)}
                       </p>
                     </div>
 
                     <div
                       role="group"
-                      aria-label={`Participação de ${family.name}`}
+                      aria-label={t.expenseForm.participationAria(family.name)}
                       className="grid grid-cols-3 gap-1 rounded-lg bg-slate-100 p-1 sm:w-auto sm:shrink-0 dark:bg-slate-800"
                     >
-                      {MODE_OPTIONS.map((opt) => {
-                        const active = mode === opt.value;
-                        const disabledOption = opt.value === 'with_kids' && family.kidsCount === 0;
+                      {MODE_ORDER.map((opt) => {
+                        const active = mode === opt;
+                        const disabledOption = opt === 'with_kids' && family.kidsCount === 0;
                         return (
                           <button
-                            key={opt.value}
+                            key={opt}
                             type="button"
                             disabled={disabledOption}
                             onClick={() => {
-                              setParticipants((prev) => ({ ...prev, [family.id]: opt.value }));
+                              setParticipants((prev) => ({ ...prev, [family.id]: opt }));
                               setParticipantError(null);
                             }}
                             className={`min-h-[38px] whitespace-nowrap rounded-md px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 disabled:cursor-not-allowed disabled:opacity-40 sm:px-3 ${
@@ -454,8 +461,8 @@ export function ExpenseForm({
                                 : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
                             }`}
                           >
-                            <span className="sm:hidden">{opt.shortLabel}</span>
-                            <span className="hidden sm:inline">{opt.label}</span>
+                            <span className="sm:hidden">{t.participationShort[opt]}</span>
+                            <span className="hidden sm:inline">{t.participation[opt]}</span>
                           </button>
                         );
                       })}
@@ -476,12 +483,12 @@ export function ExpenseForm({
             htmlFor="bill-notes"
             className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300"
           >
-            Observações (opcional)
+            {t.expenseForm.notesLabel}
           </label>
           <input
             id="bill-notes"
             type="text"
-            placeholder="Ex.: Cupom no grupo, inclui bebidas"
+            placeholder={t.expenseForm.notesPlaceholder}
             {...register('notes')}
             className="h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-teal-400"
           />
@@ -497,7 +504,7 @@ export function ExpenseForm({
               onClick={onCancelEdit}
               className="min-h-[44px] rounded-lg border border-slate-300 bg-white px-5 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
             >
-              Cancelar edição
+              {t.expenseForm.cancelEdit}
             </button>
           )}
           <button
@@ -508,12 +515,12 @@ export function ExpenseForm({
             {editingBill ? (
               <>
                 <Save className="h-4 w-4" aria-hidden="true" />
-                {isSubmitting ? 'Salvando...' : 'Salvar alterações'}
+                {isSubmitting ? t.common.saving : t.expenseForm.saveChanges}
               </>
             ) : (
               <>
                 <Plus className="h-4 w-4" aria-hidden="true" />
-                {isSubmitting ? 'Salvando...' : 'Salvar despesa'}
+                {isSubmitting ? t.common.saving : t.expenseForm.saveExpense}
               </>
             )}
           </button>

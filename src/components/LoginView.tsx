@@ -1,11 +1,13 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { reload, sendEmailVerification, signInWithEmailAndPassword, signOut, type User } from 'firebase/auth';
 import { Check, Copy, Eye, EyeOff, LogOut, MailCheck, RefreshCw } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
 import { auth, getFirebaseAuthErrorMessage } from '../lib/firebase';
-import { loginSchema, type LoginFormValues } from '../lib/schemas';
+import { useI18n } from '../lib/i18n';
+import { createLoginSchema, type LoginFormValues } from '../lib/schemas';
+import { LanguageSelect } from './LanguageSelect';
 import { ThemeToggle } from './ThemeToggle';
 
 interface LoginViewProps {
@@ -14,15 +16,18 @@ interface LoginViewProps {
 }
 
 export function LoginView({ theme, onToggleTheme }: LoginViewProps) {
+  const { language, setLanguage, t } = useI18n();
   const [showPassword, setShowPassword] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
+
+  const schema = useMemo(() => createLoginSchema(t.validation), [t.validation]);
 
   const {
     register,
     handleSubmit,
     formState: { errors, isSubmitting },
   } = useForm<LoginFormValues>({
-    resolver: zodResolver(loginSchema),
+    resolver: zodResolver(schema),
     defaultValues: { email: '', password: '' },
   });
 
@@ -30,15 +35,16 @@ export function LoginView({ theme, onToggleTheme }: LoginViewProps) {
     setServerError(null);
     try {
       await signInWithEmailAndPassword(auth, values.email, values.password);
-      toast.success('Entrada realizada com sucesso.');
+      toast.success(t.toasts.signedIn);
     } catch (error) {
-      setServerError(getFirebaseAuthErrorMessage(error));
+      setServerError(getFirebaseAuthErrorMessage(error, language));
     }
   }
 
   return (
     <div className="flex min-h-screen flex-col bg-slate-50 dark:bg-slate-950">
-      <div className="flex items-center justify-end p-4 sm:p-6">
+      <div className="flex items-center justify-end gap-2 p-4 sm:p-6">
+        <LanguageSelect value={language} onChange={setLanguage} />
         <ThemeToggle theme={theme} onToggle={onToggleTheme} />
       </div>
 
@@ -49,16 +55,16 @@ export function LoginView({ theme, onToggleTheme }: LoginViewProps) {
               Family Split
             </h1>
             <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-slate-400">
-              Divisão de despesas entre famílias em reais (R$). Acesso exclusivo para adultos cadastrados pelo administrador.
+              {t.auth.loginSubtitle}
             </p>
           </div>
 
           <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs sm:p-8 dark:border-slate-800 dark:bg-slate-900">
             <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-slate-100">
-              Entrar na sua conta
+              {t.auth.signInTitle}
             </h2>
             <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-              Não há cadastro aberto. Solicite seu acesso ao administrador do grupo.
+              {t.auth.signInHint}
             </p>
 
             <form onSubmit={handleSubmit(onSubmit)} className="mt-6 space-y-4" noValidate>
@@ -67,13 +73,13 @@ export function LoginView({ theme, onToggleTheme }: LoginViewProps) {
                   htmlFor="login-email"
                   className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300"
                 >
-                  E-mail
+                  {t.auth.emailLabel}
                 </label>
                 <input
                   id="login-email"
                   type="email"
                   autoComplete="email"
-                  placeholder="adulto@exemplo.com"
+                  placeholder={t.auth.emailPlaceholder}
                   {...register('email')}
                   className="h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-teal-400"
                 />
@@ -89,21 +95,21 @@ export function LoginView({ theme, onToggleTheme }: LoginViewProps) {
                   htmlFor="login-password"
                   className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300"
                 >
-                  Senha
+                  {t.auth.passwordLabel}
                 </label>
                 <div className="relative">
                   <input
                     id="login-password"
                     type={showPassword ? 'text' : 'password'}
                     autoComplete="current-password"
-                    placeholder="Sua senha"
+                    placeholder={t.auth.passwordPlaceholder}
                     {...register('password')}
                     className="h-11 w-full rounded-lg border border-slate-300 bg-white pl-3 pr-11 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-teal-400"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword((prev) => !prev)}
-                    aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
+                    aria-label={showPassword ? t.auth.hidePassword : t.auth.showPassword}
                     className="absolute right-0 top-0 flex h-11 w-11 items-center justify-center text-slate-500 hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 rounded-r-lg dark:text-slate-400 dark:hover:text-slate-200"
                   >
                     {showPassword ? (
@@ -134,13 +140,13 @@ export function LoginView({ theme, onToggleTheme }: LoginViewProps) {
                 disabled={isSubmitting}
                 className="flex h-11 w-full items-center justify-center rounded-lg bg-teal-700 px-4 text-sm font-semibold text-white transition-colors hover:bg-teal-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2 disabled:opacity-60 dark:bg-teal-600 dark:hover:bg-teal-500 dark:focus-visible:ring-offset-slate-900"
               >
-                {isSubmitting ? 'Entrando...' : 'Entrar'}
+                {isSubmitting ? t.auth.signingIn : t.auth.signInButton}
               </button>
             </form>
           </div>
 
           <p className="mt-6 text-center text-xs text-slate-500 dark:text-slate-400">
-            Cada adulto responde pelas suas crianças. Crianças não acessam o aplicativo.
+            {t.auth.footerNote}
           </p>
         </div>
       </main>
@@ -156,16 +162,19 @@ interface VerifyEmailViewProps {
 }
 
 export function VerifyEmailView({ user, theme, onToggleTheme, onVerified }: VerifyEmailViewProps) {
+  const { language, setLanguage, t } = useI18n();
   const [sending, setSending] = useState(false);
   const [checking, setChecking] = useState(false);
+
+  const verifyBody = t.auth.verifyBody(user.email ?? '');
 
   async function handleResend() {
     setSending(true);
     try {
       await sendEmailVerification(user);
-      toast.success('E-mail de verificação enviado.');
+      toast.success(t.toasts.verificationSent);
     } catch (error) {
-      toast.error(getFirebaseAuthErrorMessage(error));
+      toast.error(getFirebaseAuthErrorMessage(error, language));
     } finally {
       setSending(false);
     }
@@ -176,13 +185,13 @@ export function VerifyEmailView({ user, theme, onToggleTheme, onVerified }: Veri
     try {
       await reload(user);
       if (auth.currentUser?.emailVerified) {
-        toast.success('E-mail verificado com sucesso.');
+        toast.success(t.toasts.emailVerified);
         onVerified();
       } else {
-        toast.info('O e-mail ainda não aparece como verificado. Abra o link recebido na caixa de entrada.');
+        toast.info(t.toasts.emailNotVerifiedYet);
       }
     } catch {
-      toast.error('Não foi possível atualizar o status. Tente novamente.');
+      toast.error(t.toasts.statusRefreshError);
     } finally {
       setChecking(false);
     }
@@ -190,7 +199,8 @@ export function VerifyEmailView({ user, theme, onToggleTheme, onVerified }: Veri
 
   return (
     <div className="flex min-h-screen flex-col bg-slate-50 dark:bg-slate-950">
-      <div className="flex items-center justify-end p-4 sm:p-6">
+      <div className="flex items-center justify-end gap-2 p-4 sm:p-6">
+        <LanguageSelect value={language} onChange={setLanguage} />
         <ThemeToggle theme={theme} onToggle={onToggleTheme} />
       </div>
       <main className="flex flex-1 items-center justify-center px-4 pb-16">
@@ -199,11 +209,12 @@ export function VerifyEmailView({ user, theme, onToggleTheme, onVerified }: Veri
             <MailCheck className="h-6 w-6" aria-hidden="true" />
           </div>
           <h1 className="mt-4 font-display text-xl font-semibold text-slate-900 dark:text-slate-100">
-            Confirme seu e-mail
+            {t.auth.verifyTitle}
           </h1>
           <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-slate-400">
-            Para proteger as contas do grupo, o acesso é liberado após confirmar o endereço{' '}
-            <strong className="font-medium text-slate-900 dark:text-slate-100">{user.email}</strong>.
+            {verifyBody.before}{' '}
+            <strong className="font-medium text-slate-900 dark:text-slate-100">{user.email}</strong>
+            {verifyBody.after}
           </p>
 
           <div className="mt-6 flex flex-col gap-2.5">
@@ -214,7 +225,7 @@ export function VerifyEmailView({ user, theme, onToggleTheme, onVerified }: Veri
               className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg bg-teal-700 px-4 text-sm font-semibold text-white transition-colors hover:bg-teal-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 disabled:opacity-60 dark:bg-teal-600 dark:hover:bg-teal-500"
             >
               <RefreshCw className="h-4 w-4" aria-hidden="true" />
-              {checking ? 'Verificando...' : 'Já verifiquei, atualizar'}
+              {checking ? t.auth.verifyChecking : t.auth.verifyCheck}
             </button>
             <button
               type="button"
@@ -222,7 +233,7 @@ export function VerifyEmailView({ user, theme, onToggleTheme, onVerified }: Veri
               disabled={sending}
               className="min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
             >
-              {sending ? 'Enviando...' : 'Reenviar e-mail de verificação'}
+              {sending ? t.auth.verifySending : t.auth.verifyResend}
             </button>
             <button
               type="button"
@@ -230,7 +241,7 @@ export function VerifyEmailView({ user, theme, onToggleTheme, onVerified }: Veri
               className="mt-1 flex min-h-[40px] items-center justify-center gap-1.5 text-sm font-medium text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
             >
               <LogOut className="h-4 w-4" aria-hidden="true" />
-              Sair
+              {t.common.signOut}
             </button>
           </div>
         </div>
@@ -247,35 +258,37 @@ interface NoAccessViewProps {
 }
 
 export function NoAccessView({ user, theme, onToggleTheme, onRetry }: NoAccessViewProps) {
+  const { language, setLanguage, t } = useI18n();
   const [copied, setCopied] = useState(false);
 
   async function handleCopyUid() {
     try {
       await navigator.clipboard.writeText(user.uid);
       setCopied(true);
-      toast.success('Código UID copiado.');
+      toast.success(t.toasts.uidCopied);
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      toast.error('Não foi possível copiar automaticamente.');
+      toast.error(t.toasts.copyError);
     }
   }
 
   return (
     <div className="flex min-h-screen flex-col bg-slate-50 dark:bg-slate-950">
-      <div className="flex items-center justify-end p-4 sm:p-6">
+      <div className="flex items-center justify-end gap-2 p-4 sm:p-6">
+        <LanguageSelect value={language} onChange={setLanguage} />
         <ThemeToggle theme={theme} onToggle={onToggleTheme} />
       </div>
       <main className="flex flex-1 items-center justify-center px-4 pb-16">
         <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-6 sm:p-8 dark:border-slate-800 dark:bg-slate-900">
           <h1 className="font-display text-xl font-semibold text-slate-900 dark:text-slate-100">
-            Aguardando vínculo com sua família
+            {t.auth.noAccessTitle}
           </h1>
           <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-slate-400">
-            Sua conta foi autenticada, mas ainda não foi vinculada a uma família pelo administrador do grupo. Envie o código abaixo para que ele libere seu acesso.
+            {t.auth.noAccessBody}
           </p>
 
           <div className="mt-5 rounded-lg border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-950">
-            <span className="block text-xs text-slate-500 dark:text-slate-400">Seu código UID</span>
+            <span className="block text-xs text-slate-500 dark:text-slate-400">{t.auth.yourUid}</span>
             <div className="mt-1 flex items-center justify-between gap-2">
               <code className="truncate font-mono text-xs text-slate-800 dark:text-slate-200">
                 {user.uid}
@@ -288,12 +301,12 @@ export function NoAccessView({ user, theme, onToggleTheme, onRetry }: NoAccessVi
                 {copied ? (
                   <>
                     <Check className="h-3.5 w-3.5 text-teal-600 dark:text-teal-400" aria-hidden="true" />
-                    Copiado
+                    {t.common.copied}
                   </>
                 ) : (
                   <>
                     <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                    Copiar
+                    {t.common.copy}
                   </>
                 )}
               </button>
@@ -307,7 +320,7 @@ export function NoAccessView({ user, theme, onToggleTheme, onRetry }: NoAccessVi
               className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg bg-teal-700 px-4 text-sm font-semibold text-white hover:bg-teal-800 dark:bg-teal-600 dark:hover:bg-teal-500"
             >
               <RefreshCw className="h-4 w-4" aria-hidden="true" />
-              Verificar novamente
+              {t.auth.retryAccess}
             </button>
             <button
               type="button"
@@ -315,7 +328,7 @@ export function NoAccessView({ user, theme, onToggleTheme, onRetry }: NoAccessVi
               className="flex min-h-[40px] items-center justify-center gap-1.5 text-sm font-medium text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
             >
               <LogOut className="h-4 w-4" aria-hidden="true" />
-              Sair
+              {t.common.signOut}
             </button>
           </div>
         </div>
