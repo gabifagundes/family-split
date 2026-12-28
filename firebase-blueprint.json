@@ -1,0 +1,236 @@
+{
+  "entities": {
+    "Family": {
+      "title": "Family",
+      "description": "Representa uma família do grupo, sem dados pessoais sensíveis (e-mail fica isolado).",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Nome de exibição da família (ex.: Família Silva).",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "adultName": {
+          "type": "string",
+          "description": "Nome do adulto responsável.",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "kidsCount": {
+          "type": "integer",
+          "description": "Quantidade de crianças da família (0 a 15)."
+        },
+        "ownerUid": {
+          "type": "string",
+          "description": "UID do Firebase Auth do adulto responsável (vazio se ainda não vinculado).",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]*$"
+        },
+        "role": {
+          "type": "string",
+          "description": "Papel da família no grupo.",
+          "enum": ["admin", "member"]
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Indica se a família está ativa no grupo."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp de criação gerado pelo servidor."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp da última atualização gerado pelo servidor."
+        }
+      },
+      "required": ["name", "adultName", "kidsCount", "ownerUid", "role", "active", "createdAt", "updatedAt"]
+    },
+    "Bill": {
+      "title": "Bill",
+      "description": "Representa uma despesa compartilhada ou um acerto/pagamento entre famílias, em centavos de BRL.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "Descrição curta da despesa ou acerto.",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "category": {
+          "type": "string",
+          "description": "Categoria da despesa.",
+          "enum": ["alimentacao", "hospedagem", "transporte", "lazer", "saude", "casa", "outros", "acerto"]
+        },
+        "amountCents": {
+          "type": "integer",
+          "description": "Valor total em centavos (R$ 0,01 a R$ 1.000.000,00)."
+        },
+        "type": {
+          "type": "string",
+          "description": "Tipo do lançamento: despesa compartilhada ou pagamento de acerto.",
+          "enum": ["expense", "settlement"]
+        },
+        "paidByFamilyId": {
+          "type": "string",
+          "description": "ID do documento da família que efetuou o pagamento.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "toFamilyId": {
+          "type": "string",
+          "description": "ID da família recebedora (obrigatório para acertos, vazio para despesas).",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]*$"
+        },
+        "date": {
+          "type": "string",
+          "description": "Data da despesa no formato YYYY-MM-DD.",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "monthKey": {
+          "type": "string",
+          "description": "Mês de referência no formato YYYY-MM para agrupamento no gráfico.",
+          "pattern": "^\\d{4}-\\d{2}$"
+        },
+        "participants": {
+          "type": "object",
+          "description": "Mapa de familyId para modo de participação ('with_kids', 'adult_only', 'out')."
+        },
+        "sharesByFamily": {
+          "type": "object",
+          "description": "Snapshot do número de pessoas (cotas) por familyId no momento do lançamento."
+        },
+        "notes": {
+          "type": "string",
+          "description": "Observações opcionais da despesa.",
+          "maxLength": 500
+        },
+        "createdByUid": {
+          "type": "string",
+          "description": "UID do usuário que lançou o registro.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp de criação gerado pelo servidor."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp da última atualização gerado pelo servidor."
+        }
+      },
+      "required": [
+        "title",
+        "category",
+        "amountCents",
+        "type",
+        "paidByFamilyId",
+        "toFamilyId",
+        "date",
+        "monthKey",
+        "participants",
+        "sharesByFamily",
+        "notes",
+        "createdByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Autorização de administrador vinculada ao UID do Firebase Auth.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "createdAt"]
+    },
+    "MemberRecord": {
+      "title": "MemberRecord",
+      "description": "Vínculo de acesso de um adulto autenticado à sua família.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "familyId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "familyId", "createdAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Dados pessoais (e-mail) isolados do perfil público da família.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 160
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/families/{familyId}": {
+      "schema": { "$ref": "#/entities/Family" },
+      "description": "Cadastro das famílias do grupo (sem e-mail ou telefone expostos)."
+    },
+    "/bills/{billId}": {
+      "schema": { "$ref": "#/entities/Bill" },
+      "description": "Despesas compartilhadas e pagamentos de acerto entre famílias."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Lista de UIDs com permissão de administrador."
+    },
+    "/members/{uid}": {
+      "schema": { "$ref": "#/entities/MemberRecord" },
+      "description": "Mapa de UIDs de adultos autorizados para suas famílias."
+    },
+    "/users/{uid}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Informações pessoais isoladas (acesso restrito ao dono ou administrador)."
+    }
+  }
+}

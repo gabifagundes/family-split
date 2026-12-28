@@ -1,0 +1,6 @@
+{
+  "name": "Family Split",
+  "description": "Divisão de despesas entre famílias com crianças, em reais (R$), com saldos automáticos, acertos e gráfico mensal.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
