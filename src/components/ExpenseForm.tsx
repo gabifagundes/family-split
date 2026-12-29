@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as Collapsible from '@radix-ui/react-collapsible';
-import { ChevronDown, Plus, Save, X } from 'lucide-react';
+import { Check, ChevronDown, Plus, Save, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { toast } from 'sonner';
@@ -104,7 +104,7 @@ export function ExpenseForm({
       });
       const next: Record<string, ParticipationMode> = {};
       for (const f of activeFamilies) {
-        next[f.id] = 'with_kids';
+        next[f.id] = f.kidsCount > 0 ? 'with_kids' : 'adult_only';
       }
       setParticipants(next);
       setParticipantError(null);
@@ -127,11 +127,39 @@ export function ExpenseForm({
   function setAllModes(mode: ParticipationMode) {
     const next: Record<string, ParticipationMode> = {};
     for (const f of activeFamilies) {
-      next[f.id] = mode;
+      if (mode === 'with_kids' && f.kidsCount === 0) {
+        next[f.id] = 'adult_only';
+      } else {
+        next[f.id] = mode;
+      }
     }
     setParticipants(next);
     setParticipantError(null);
   }
+
+  const hasAnyFamilyWithKids = useMemo(
+    () => activeFamilies.some((f) => f.kidsCount > 0),
+    [activeFamilies],
+  );
+
+  const allWithKidsSelected = useMemo(
+    () =>
+      hasAnyFamilyWithKids &&
+      activeFamilies.every((f) => {
+        const mode = participants[f.id] ?? 'with_kids';
+        return f.kidsCount > 0
+          ? mode === 'with_kids'
+          : mode === 'with_kids' || mode === 'adult_only';
+      }),
+    [activeFamilies, hasAnyFamilyWithKids, participants],
+  );
+
+  const allAdultOnlySelected = useMemo(
+    () =>
+      activeFamilies.length > 0 &&
+      activeFamilies.every((f) => (participants[f.id] ?? 'with_kids') === 'adult_only'),
+    [activeFamilies, participants],
+  );
 
   async function onSubmit(values: BillFormValues) {
     const cents = parseBRLToCents(values.amountText);
@@ -185,7 +213,9 @@ export function ExpenseForm({
           notes: '',
         });
         const defaults: Record<string, ParticipationMode> = {};
-        for (const f of activeFamilies) defaults[f.id] = 'with_kids';
+        for (const f of activeFamilies) {
+          defaults[f.id] = f.kidsCount > 0 ? 'with_kids' : 'adult_only';
+        }
         setParticipants(defaults);
       }
     } catch (error) {
@@ -278,7 +308,7 @@ export function ExpenseForm({
             )}
           </div>
 
-          <div>
+          <div className="min-w-0">
             <label
               htmlFor="bill-date"
               className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300"
@@ -289,7 +319,7 @@ export function ExpenseForm({
               id="bill-date"
               type="date"
               {...register('date')}
-              className="h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:border-teal-400"
+              className="block h-11 w-full min-w-0 max-w-full appearance-none rounded-lg border border-slate-300 bg-white px-3 text-left text-sm text-slate-900 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:border-teal-400"
             />
             {errors.date && (
               <p className="mt-1 text-xs text-rose-700 dark:text-rose-400">{errors.date.message}</p>
@@ -386,19 +416,36 @@ export function ExpenseForm({
               />
             </Collapsible.Trigger>
 
-            <div className="flex shrink-0 items-center gap-1.5">
+            <div
+              role="group"
+              aria-label={t.expenseForm.splitTitle}
+              className="flex shrink-0 flex-wrap items-center gap-2"
+            >
               <button
                 type="button"
+                aria-pressed={allWithKidsSelected}
+                disabled={!hasAnyFamilyWithKids}
                 onClick={() => setAllModes('with_kids')}
-                className="min-h-[34px] rounded-md border border-slate-200 bg-slate-50 px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
+                className={`inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-40 dark:focus-visible:ring-offset-slate-900 ${
+                  allWithKidsSelected
+                    ? 'border-teal-700 bg-teal-700 text-white shadow-xs dark:border-teal-500 dark:bg-teal-600 dark:text-white'
+                    : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
+                }`}
               >
+                {allWithKidsSelected && <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
                 {t.expenseForm.allWithKids}
               </button>
               <button
                 type="button"
+                aria-pressed={allAdultOnlySelected}
                 onClick={() => setAllModes('adult_only')}
-                className="min-h-[34px] rounded-md border border-slate-200 bg-slate-50 px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
+                className={`inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-1 dark:focus-visible:ring-offset-slate-900 ${
+                  allAdultOnlySelected
+                    ? 'border-teal-700 bg-teal-700 text-white shadow-xs dark:border-teal-500 dark:bg-teal-600 dark:text-white'
+                    : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
+                }`}
               >
+                {allAdultOnlySelected && <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
                 {t.expenseForm.adultsOnly}
               </button>
             </div>
@@ -457,7 +504,7 @@ export function ExpenseForm({
                             }}
                             className={`min-h-[38px] whitespace-nowrap rounded-md px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 disabled:cursor-not-allowed disabled:opacity-40 sm:px-3 ${
                               active
-                                ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-950 dark:text-teal-300'
+                                ? 'bg-teal-700 text-white shadow-xs dark:bg-teal-600 dark:text-white'
                                 : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
                             }`}
                           >

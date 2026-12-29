@@ -227,7 +227,7 @@ export function BalancesAndTransfers({
             />
           </div>
 
-          <div>
+          <div className="min-w-0">
             <label
               htmlFor="settle-date"
               className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300"
@@ -239,7 +239,7 @@ export function BalancesAndTransfers({
               type="date"
               value={dateInput}
               onChange={(e) => setDateInput(e.target.value)}
-              className="h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+              className="block h-11 w-full min-w-0 max-w-full appearance-none rounded-lg border border-slate-300 bg-white px-3 text-left text-sm text-slate-900 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
             />
           </div>
 
