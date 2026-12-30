@@ -58,13 +58,19 @@ export interface Translations {
   };
   nav: {
     label: string;
+    home: string;
+    activity: string;
+    add: string;
+    balances: string;
+    profile: string;
     summary: string;
     expenses: string;
-    balances: string;
     history: string;
     account: string;
     admin: string;
     footer: string;
+    offlineWarning: string;
+    back: string;
   };
   categories: Record<BillCategory, string>;
   participation: Record<ParticipationMode, string>;
@@ -149,6 +155,16 @@ export interface Translations {
     expensesCount: string;
     activeFamilies: string;
     peopleInGroup: string;
+    yourPendingTitle: string;
+    youPayTo: (receiver: string) => string;
+    owesYou: (payer: string) => string;
+    recentExpenses: string;
+    viewAll: string;
+    noExpensesYet: string;
+    addFirstExpense: string;
+    showMonthlyChart: string;
+    hideMonthlyChart: string;
+    groupOverviewLine: (families: number, people: number) => string;
   };
   expenseForm: {
     emptyTitle: string;
@@ -170,6 +186,8 @@ export interface Translations {
     perPerson: (formatted: string) => string;
     allWithKids: string;
     adultsOnly: string;
+    customSelection: string;
+    splitPreviewTitle: string;
     participationAria: (familyName: string) => string;
     selectAtLeastOne: string;
     notesLabel: string;
@@ -188,10 +206,13 @@ export interface Translations {
     settled: string;
     pendingTitle: string;
     pendingSubtitle: string;
+    yourPaymentsTitle: string;
+    otherPaymentsTitle: string;
     nonePending: string;
     registerPayment: string;
     dialogTitle: string;
     dialogDescription: (from: string, to: string) => string;
+    confirmWarning: string;
     confirmPayment: string;
     amountPaidLabel: string;
     paymentDateLabel: string;
@@ -268,6 +289,17 @@ export interface Translations {
     deleteFamilyTitle: string;
     deleteFamilyDescription: (name: string) => string;
     confirmRemove: string;
+    appearanceTitle: string;
+    appearanceHint: string;
+    installAppTitle: string;
+    installAppSubtitle: string;
+    installAppButton: string;
+    iosInstallTitle: string;
+    iosInstallIntro: string;
+    iosInstallStep1: string;
+    iosInstallStep2: string;
+    iosInstallNote: string;
+    gotIt: string;
   };
   errorBoundary: {
     title: string;
@@ -345,14 +377,21 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       sharesCount: (n) => `${n} cotas`,
     },
     nav: {
-      label: 'Seções',
+      label: 'Navegação principal',
+      home: 'Início',
+      activity: 'Extrato',
+      add: 'Nova',
+      balances: 'Saldos',
+      profile: 'Perfil',
       summary: 'Resumo',
       expenses: 'Despesas',
-      balances: 'Saldos',
       history: 'Histórico',
       account: 'Conta',
       admin: 'Admin',
       footer: 'Family Split · Divisão justa por pessoa em reais (R$)',
+      offlineWarning:
+        'Sem conexão. Os saldos podem estar desatualizados e novos lançamentos estão desativados até voltar a internet.',
+      back: 'Voltar',
     },
     categories: {
       alimentacao: 'Alimentação',
@@ -466,6 +505,17 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       expensesCount: 'Despesas lançadas',
       activeFamilies: 'Famílias ativas',
       peopleInGroup: 'Pessoas no grupo',
+      yourPendingTitle: 'Seus pagamentos pendentes',
+      youPayTo: (receiver) => `Você paga para ${receiver}`,
+      owesYou: (payer) => `${payer} paga para você`,
+      recentExpenses: 'Despesas recentes',
+      viewAll: 'Ver tudo',
+      noExpensesYet: 'Nenhuma despesa lançada ainda.',
+      addFirstExpense: 'Adicionar despesa',
+      showMonthlyChart: 'Ver gráfico de gastos por mês',
+      hideMonthlyChart: 'Ocultar gráfico mensal',
+      groupOverviewLine: (families, people) =>
+        `${families} ${families === 1 ? 'família' : 'famílias'} · ${people} ${people === 1 ? 'pessoa' : 'pessoas'}`,
     },
     expenseForm: {
       emptyTitle: 'Lançar despesa',
@@ -488,6 +538,8 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       perPerson: (formatted) => `${formatted} por pessoa`,
       allWithKids: 'Todos + crianças',
       adultsOnly: 'Só adultos',
+      customSelection: 'Personalizado',
+      splitPreviewTitle: 'Prévia da divisão',
       participationAria: (name) => `Participação de ${name}`,
       selectAtLeastOne: 'Selecione pelo menos uma família para dividir a despesa.',
       notesLabel: 'Observações (opcional)',
@@ -506,10 +558,14 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       settled: 'Quitado',
       pendingTitle: 'Pagamentos pendentes',
       pendingSubtitle: 'Sugestão com o menor número de transferências para zerar as contas.',
+      yourPaymentsTitle: 'Seus pagamentos',
+      otherPaymentsTitle: 'Outros pagamentos do grupo',
       nonePending: 'Nenhum pagamento pendente. Todos os saldos estão quitados.',
       registerPayment: 'Registrar pagamento',
       dialogTitle: 'Registrar pagamento',
       dialogDescription: (from, to) => `Confirmar transferência de ${from} para ${to}.`,
+      confirmWarning:
+        'Confira o valor e a data antes de confirmar. Esse registro atualiza imediatamente os saldos do grupo.',
       confirmPayment: 'Confirmar pagamento',
       amountPaidLabel: 'Valor pago (R$)',
       paymentDateLabel: 'Data do pagamento',
@@ -595,6 +651,17 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       deleteFamilyDescription: (name) =>
         `Tem certeza de que deseja remover "${name}"? Para manter o histórico intacto, prefira apenas desativá-la editando o cadastro.`,
       confirmRemove: 'Sim, remover',
+      appearanceTitle: 'Aparência',
+      appearanceHint: 'Escolha entre tema claro e escuro.',
+      installAppTitle: 'Adicionar à tela inicial',
+      installAppSubtitle: 'Use o Family Split como app no iPhone.',
+      installAppButton: 'Como instalar',
+      iosInstallTitle: 'Instalar no iPhone',
+      iosInstallIntro: 'No Safari, adicione o Family Split à tela de início em dois passos:',
+      iosInstallStep1: 'Toque no botão Compartilhar na barra do Safari.',
+      iosInstallStep2: 'Role e toque em "Adicionar à Tela de Início".',
+      iosInstallNote: 'Depois disso, o app abre em tela cheia como um aplicativo.',
+      gotIt: 'Entendi',
     },
     errorBoundary: {
       title: 'Algo não saiu como esperado',
@@ -664,14 +731,21 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       sharesCount: (n) => `${n} shares`,
     },
     nav: {
-      label: 'Sections',
+      label: 'Main navigation',
+      home: 'Home',
+      activity: 'Activity',
+      add: 'Add',
+      balances: 'Balances',
+      profile: 'Profile',
       summary: 'Summary',
       expenses: 'Expenses',
-      balances: 'Balances',
       history: 'History',
       account: 'Account',
       admin: 'Admin',
       footer: 'Family Split · Fair per-person expense splitting in BRL (R$)',
+      offlineWarning:
+        'You are offline. Balances may not be current and new entries are disabled until you reconnect.',
+      back: 'Back',
     },
     categories: {
       alimentacao: 'Food & Groceries',
@@ -785,6 +859,17 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       expensesCount: 'Expenses logged',
       activeFamilies: 'Active families',
       peopleInGroup: 'People in group',
+      yourPendingTitle: 'Your pending payments',
+      youPayTo: (receiver) => `You pay ${receiver}`,
+      owesYou: (payer) => `${payer} pays you`,
+      recentExpenses: 'Recent expenses',
+      viewAll: 'View all',
+      noExpensesYet: 'No expenses logged yet.',
+      addFirstExpense: 'Add expense',
+      showMonthlyChart: 'Show monthly spending chart',
+      hideMonthlyChart: 'Hide monthly chart',
+      groupOverviewLine: (families, people) =>
+        `${families} ${families === 1 ? 'family' : 'families'} · ${people} ${people === 1 ? 'person' : 'people'}`,
     },
     expenseForm: {
       emptyTitle: 'Add expense',
@@ -807,6 +892,8 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       perPerson: (formatted) => `${formatted} per person`,
       allWithKids: 'All + kids',
       adultsOnly: 'Adults only',
+      customSelection: 'Custom',
+      splitPreviewTitle: 'Split preview',
       participationAria: (name) => `Participation for ${name}`,
       selectAtLeastOne: 'Select at least one family to split the expense.',
       notesLabel: 'Notes (optional)',
@@ -825,10 +912,14 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       settled: 'Settled',
       pendingTitle: 'Pending settlements',
       pendingSubtitle: 'Suggested minimum number of transfers to clear balances.',
+      yourPaymentsTitle: 'Your payments',
+      otherPaymentsTitle: 'Other group payments',
       nonePending: 'No pending payments. All balances are settled.',
       registerPayment: 'Record payment',
       dialogTitle: 'Record payment',
       dialogDescription: (from, to) => `Confirm transfer from ${from} to ${to}.`,
+      confirmWarning:
+        'Check the amount and date before confirming. This entry immediately updates the group balances.',
       confirmPayment: 'Confirm payment',
       amountPaidLabel: 'Amount paid (R$)',
       paymentDateLabel: 'Payment date',
@@ -913,6 +1004,17 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       deleteFamilyDescription: (name) =>
         `Are you sure you want to remove "${name}"? To preserve history, prefer deactivating it instead by editing the family.`,
       confirmRemove: 'Yes, remove',
+      appearanceTitle: 'Appearance',
+      appearanceHint: 'Switch between light and dark theme.',
+      installAppTitle: 'Add to Home Screen',
+      installAppSubtitle: 'Use Family Split like an app on iPhone.',
+      installAppButton: 'How to install',
+      iosInstallTitle: 'Install on iPhone',
+      iosInstallIntro: 'In Safari, add Family Split to your Home Screen in two steps:',
+      iosInstallStep1: 'Tap the Share button in the Safari toolbar.',
+      iosInstallStep2: 'Scroll down and tap "Add to Home Screen".',
+      iosInstallNote: 'After that, it launches full screen like a native app.',
+      gotIt: 'Got it',
     },
     errorBoundary: {
       title: 'Something went wrong',
@@ -982,14 +1084,21 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       sharesCount: (n) => `${n} Anteile`,
     },
     nav: {
-      label: 'Bereiche',
+      label: 'Hauptnavigation',
+      home: 'Start',
+      activity: 'Verlauf',
+      add: 'Neu',
+      balances: 'Salden',
+      profile: 'Profil',
       summary: 'Übersicht',
       expenses: 'Ausgaben',
-      balances: 'Salden',
       history: 'Verlauf',
       account: 'Konto',
       admin: 'Admin',
       footer: 'Family Split · Faire Kostenaufteilung pro Person in BRL (R$)',
+      offlineWarning:
+        'Keine Verbindung. Salden können veraltet sein und neue Einträge sind offline deaktiviert.',
+      back: 'Zurück',
     },
     categories: {
       alimentacao: 'Essen & Einkauf',
@@ -1104,6 +1213,17 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       expensesCount: 'Erfasste Ausgaben',
       activeFamilies: 'Aktive Familien',
       peopleInGroup: 'Personen in der Gruppe',
+      yourPendingTitle: 'Deine offenen Zahlungen',
+      youPayTo: (receiver) => `Du zahlst an ${receiver}`,
+      owesYou: (payer) => `${payer} zahlt an dich`,
+      recentExpenses: 'Letzte Ausgaben',
+      viewAll: 'Alle ansehen',
+      noExpensesYet: 'Noch keine Ausgaben erfasst.',
+      addFirstExpense: 'Ausgabe erfassen',
+      showMonthlyChart: 'Monatsdiagramm anzeigen',
+      hideMonthlyChart: 'Monatsdiagramm ausblenden',
+      groupOverviewLine: (families, people) =>
+        `${families} ${families === 1 ? 'Familie' : 'Familien'} · ${people} ${people === 1 ? 'Person' : 'Personen'}`,
     },
     expenseForm: {
       emptyTitle: 'Ausgabe erfassen',
@@ -1126,6 +1246,8 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       perPerson: (formatted) => `${formatted} pro Person`,
       allWithKids: 'Alle + Kinder',
       adultsOnly: 'Nur Erwachsene',
+      customSelection: 'Individuell',
+      splitPreviewTitle: 'Aufteilungsvorschau',
       participationAria: (name) => `Teilnahme von ${name}`,
       selectAtLeastOne: 'Wähle mindestens eine Familie für die Aufteilung aus.',
       notesLabel: 'Notizen (optional)',
@@ -1144,10 +1266,14 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       settled: 'Ausgeglichen',
       pendingTitle: 'Offene Zahlungen',
       pendingSubtitle: 'Vorschlag mit den wenigsten Überweisungen zum Ausgleich.',
+      yourPaymentsTitle: 'Deine Zahlungen',
+      otherPaymentsTitle: 'Weitere Zahlungen',
       nonePending: 'Keine offenen Zahlungen. Alle Salden sind ausgeglichen.',
       registerPayment: 'Zahlung erfassen',
       dialogTitle: 'Zahlung erfassen',
       dialogDescription: (from, to) => `Überweisung von ${from} an ${to} bestätigen.`,
+      confirmWarning:
+        'Prüfe Betrag und Datum vor dem Bestätigen. Dieser Eintrag aktualisiert die Salden sofort.',
       confirmPayment: 'Zahlung bestätigen',
       amountPaidLabel: 'Gezahlter Betrag (R$)',
       paymentDateLabel: 'Zahlungsdatum',
@@ -1232,6 +1358,17 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       deleteFamilyDescription: (name) =>
         `Möchtest du "${name}" wirklich entfernen? Um den Verlauf zu erhalten, deaktiviere sie besser durch Bearbeiten.`,
       confirmRemove: 'Ja, entfernen',
+      appearanceTitle: 'Darstellung',
+      appearanceHint: 'Zwischen hellem und dunklem Design wechseln.',
+      installAppTitle: 'Zum Home-Bildschirm',
+      installAppSubtitle: 'Family Split wie eine App auf dem iPhone nutzen.',
+      installAppButton: 'So geht’s',
+      iosInstallTitle: 'Auf dem iPhone installieren',
+      iosInstallIntro: 'In Safari fügst du Family Split in zwei Schritten zum Home-Bildschirm hinzu:',
+      iosInstallStep1: 'Tippe in der Safari-Leiste auf das Teilen-Symbol.',
+      iosInstallStep2: 'Scrolle nach unten und tippe auf „Zum Home-Bildschirm“.',
+      iosInstallNote: 'Danach startet die App im Vollbildmodus wie eine native App.',
+      gotIt: 'Verstanden',
     },
     errorBoundary: {
       title: 'Etwas ist schiefgelaufen',
@@ -1269,6 +1406,28 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
   },
 };
 
+const LOCALE_MAP: Record<LanguageCode, string> = {
+  pt: 'pt-BR',
+  en: 'en-US',
+  de: 'de-DE',
+};
+
+export function formatCurrencyLocalized(cents: number, language: LanguageCode): string {
+  const value = cents / 100;
+  const isNegative = value < 0;
+  const abs = Math.abs(value);
+  const num = new Intl.NumberFormat(LOCALE_MAP[language], {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(abs);
+  // Keep BRL symbol (R$) explicit and consistent across PT-BR, EN, and DE.
+  return `${isNegative ? '-' : ''}R$ ${num}`;
+}
+
+export function formatNumberLocalized(value: number, language: LanguageCode): string {
+  return new Intl.NumberFormat(LOCALE_MAP[language]).format(value);
+}
+
 export function formatDateLocalized(isoDate: string, language: LanguageCode): string {
   const parts = isoDate.split('-');
   if (parts.length !== 3) return isoDate;
@@ -1291,6 +1450,8 @@ interface I18nContextValue {
   t: Translations;
   formatDate: (isoDate: string) => string;
   formatMonth: (monthKey: string) => string;
+  formatCurrency: (cents: number) => string;
+  formatNumber: (value: number) => string;
 }
 
 const I18nContext = createContext<I18nContextValue>({
@@ -1299,6 +1460,8 @@ const I18nContext = createContext<I18nContextValue>({
   t: TRANSLATIONS.pt,
   formatDate: (iso) => formatDateLocalized(iso, 'pt'),
   formatMonth: (key) => formatMonthLocalized(key, 'pt'),
+  formatCurrency: (cents) => formatCurrencyLocalized(cents, 'pt'),
+  formatNumber: (value) => formatNumberLocalized(value, 'pt'),
 });
 
 export function I18nProvider({
@@ -1316,6 +1479,8 @@ export function I18nProvider({
     t: TRANSLATIONS[language],
     formatDate: (iso) => formatDateLocalized(iso, language),
     formatMonth: (key) => formatMonthLocalized(key, language),
+    formatCurrency: (cents) => formatCurrencyLocalized(cents, language),
+    formatNumber: (value) => formatNumberLocalized(value, language),
   };
 
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;

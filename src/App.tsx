@@ -1,17 +1,18 @@
 import { onAuthStateChanged, signOut, type User } from 'firebase/auth';
-import { LogOut } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Toaster, toast } from 'sonner';
 import { AccountAndAdmin } from './components/AccountAndAdmin';
 import { BalancesAndTransfers } from './components/BalancesAndTransfers';
 import { BillsList } from './components/BillsList';
+import { BottomNav, type AppTab } from './components/BottomNav';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ExpenseForm } from './components/ExpenseForm';
-import { FamilySummaryCard } from './components/FamilySummaryCard';
-import { LanguageSelect } from './components/LanguageSelect';
+import { HomeView } from './components/HomeView';
 import { LoginView, NoAccessView, VerifyEmailView } from './components/LoginView';
-import { MonthlyChart } from './components/MonthlyChart';
 import { ThemeToggle } from './components/ThemeToggle';
+import { useKeyboardOpen } from './hooks/useKeyboardOpen';
+import { OfflineBanner } from './hooks/useOnlineStatus';
 import { auth, getFriendlyFirestoreError, testConnection } from './lib/firebase';
 import {
   checkUserAccess,
@@ -37,6 +38,7 @@ import {
   type Bill,
   type Family,
   type LanguageCode,
+  type SuggestedTransfer,
 } from './types';
 
 function useTheme() {
@@ -78,8 +80,13 @@ function persistLanguageLocally(lang: LanguageCode) {
 
 function FamilySplitApp() {
   const { theme, toggleTheme } = useTheme();
+  const keyboardOpen = useKeyboardOpen();
   const [language, setLanguageState] = useState<LanguageCode>(() => getInitialLanguage());
   const loadedUserLangRef = useRef<boolean>(false);
+
+  const [activeTab, setActiveTab] = useState<AppTab>('home');
+  const [previousTab, setPreviousTab] = useState<AppTab>('home');
+  const [pendingTransferToOpen, setPendingTransferToOpen] = useState<SuggestedTransfer | null>(null);
 
   const [authReady, setAuthReady] = useState(false);
   const [user, setUser] = useState<User | null>(null);
@@ -122,6 +129,8 @@ function FamilySplitApp() {
         setFamilies([]);
         setBills([]);
         setDataLoading(false);
+        setActiveTab('home');
+        setEditingBill(null);
       }
     });
     return unsubscribe;
@@ -288,9 +297,38 @@ function FamilySplitApp() {
     [families],
   );
 
+  const myPendingCount = useMemo(() => {
+    if (!myFamily) return 0;
+    return transfers.filter(
+      (tr) => tr.fromFamilyId === myFamily.id || tr.toFamilyId === myFamily.id,
+    ).length;
+  }, [transfers, myFamily]);
+
+  const handleSelectTab = useCallback(
+    (nextTab: AppTab) => {
+      if (nextTab === 'add' && activeTab !== 'add') {
+        setPreviousTab(activeTab);
+        setEditingBill(null);
+      } else if (nextTab !== 'add' && activeTab === 'add') {
+        setEditingBill(null);
+      }
+      setActiveTab(nextTab);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+    [activeTab],
+  );
+
   function handleEditBill(bill: Bill) {
+    setPreviousTab(activeTab);
     setEditingBill(bill);
-    document.getElementById('lancar')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    setActiveTab('add');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function handleQuickSettle(transfer: SuggestedTransfer) {
+    setPendingTransferToOpen(transfer);
+    setActiveTab('balances');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
   async function handleSignOut() {
@@ -301,6 +339,13 @@ function FamilySplitApp() {
       toast.error(t.toasts.signOutError);
     }
   }
+
+  const desktopTabClass = (tab: AppTab) =>
+    `whitespace-nowrap shrink-0 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${
+      activeTab === tab
+        ? 'bg-teal-50 text-teal-800 dark:bg-teal-950/70 dark:text-teal-300'
+        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100'
+    }`;
 
   let content: React.ReactNode;
 
@@ -350,125 +395,188 @@ function FamilySplitApp() {
   } else {
     content = (
       <div className="min-h-screen bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
-        <Toaster richColors position="top-center" theme={theme} />
+        <Toaster
+          richColors
+          position="top-center"
+          theme={theme}
+          offset="calc(env(safe-area-inset-top) + 12px)"
+        />
 
-        {/* Compact top bar (3 zones) */}
-        <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/90 backdrop-blur-md dark:border-slate-800/80 dark:bg-slate-950/90">
-          <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6 lg:gap-8">
-            <a
-              href="#resumo"
-              className="font-display whitespace-nowrap shrink-0 text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100"
+        {/* Compact sticky top bar with iOS safe-area top padding */}
+        <header
+          className="sticky top-0 z-30 border-b border-slate-200/70 bg-white/90 backdrop-blur-md dark:border-slate-800/80 dark:bg-slate-950/90"
+          style={{ paddingTop: 'env(safe-area-inset-top)' }}
+        >
+          <div className="mx-auto flex h-13 max-w-2xl items-center justify-between gap-4 px-4 md:max-w-4xl">
+            <button
+              type="button"
+              onClick={() => handleSelectTab('home')}
+              className="flex shrink-0 items-center gap-2 whitespace-nowrap font-display text-base font-bold tracking-tight text-slate-900 dark:text-slate-100"
             >
-              Family Split
-            </a>
+              <img
+                src="/apple-touch-icon.png"
+                alt=""
+                width={26}
+                height={26}
+                className="h-[26px] w-[26px] rounded-lg"
+              />
+              <span>Family Split</span>
+            </button>
 
             <nav
               aria-label={t.nav.label}
-              className="hidden items-center gap-6 text-sm font-medium text-slate-600 md:flex dark:text-slate-400"
+              className="hidden items-center gap-1 md:flex"
             >
-              <a href="#resumo" className="whitespace-nowrap shrink-0 transition-colors hover:text-slate-900 dark:hover:text-slate-100">
-                {t.nav.summary}
-              </a>
-              <a href="#lancar" className="whitespace-nowrap shrink-0 transition-colors hover:text-slate-900 dark:hover:text-slate-100">
-                {t.nav.expenses}
-              </a>
-              <a href="#saldos" className="whitespace-nowrap shrink-0 transition-colors hover:text-slate-900 dark:hover:text-slate-100">
+              <button
+                type="button"
+                onClick={() => handleSelectTab('home')}
+                aria-current={activeTab === 'home' ? 'page' : undefined}
+                className={desktopTabClass('home')}
+              >
+                {t.nav.home}
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSelectTab('activity')}
+                aria-current={activeTab === 'activity' ? 'page' : undefined}
+                className={desktopTabClass('activity')}
+              >
+                {t.nav.activity}
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSelectTab('balances')}
+                aria-current={activeTab === 'balances' ? 'page' : undefined}
+                className={desktopTabClass('balances')}
+              >
                 {t.nav.balances}
-              </a>
-              <a href="#contas" className="whitespace-nowrap shrink-0 transition-colors hover:text-slate-900 dark:hover:text-slate-100">
-                {t.nav.history}
-              </a>
-              <a href="#conta" className="whitespace-nowrap shrink-0 transition-colors hover:text-slate-900 dark:hover:text-slate-100">
-                {t.nav.account}
-              </a>
-              {isAdmin && (
-                <a href="#admin" className="whitespace-nowrap shrink-0 font-semibold text-teal-700 transition-colors hover:text-teal-800 dark:text-teal-400 dark:hover:text-teal-300">
-                  {t.nav.admin}
-                </a>
-              )}
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSelectTab('profile')}
+                aria-current={activeTab === 'profile' ? 'page' : undefined}
+                className={desktopTabClass('profile')}
+              >
+                {t.nav.profile}
+              </button>
             </nav>
 
             <div className="flex shrink-0 items-center gap-2">
-              <LanguageSelect value={language} onChange={handleLanguageChange} />
-              <ThemeToggle theme={theme} onToggle={toggleTheme} />
               <button
                 type="button"
-                onClick={handleSignOut}
-                aria-label={t.common.signOut}
-                className="flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-100"
+                onClick={() => handleSelectTab('add')}
+                className="hidden min-h-9 items-center gap-1.5 rounded-xl bg-teal-700 px-3 text-xs font-semibold text-white transition-colors hover:bg-teal-800 md:inline-flex dark:bg-teal-500 dark:text-slate-950 dark:hover:bg-teal-400"
               >
-                <LogOut className="h-4 w-4" aria-hidden="true" />
-                <span className="hidden sm:inline">{t.common.signOut}</span>
+                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{t.expenseForm.createTitle}</span>
               </button>
+              <ThemeToggle theme={theme} onToggle={toggleTheme} />
             </div>
           </div>
         </header>
 
-        {/* Single-page content */}
-        <main className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6 sm:py-8">
+        {/* Main tab content */}
+        <main
+          className="mx-auto max-w-2xl px-4 pt-4 md:max-w-4xl md:pt-6 md:pb-12"
+          style={{
+            paddingBottom: keyboardOpen
+              ? '1.5rem'
+              : 'calc(5.75rem + env(safe-area-inset-bottom))',
+          }}
+        >
+          <OfflineBanner />
+
           {dataLoading ? (
-            <div className="space-y-4">
-              <div className="h-32 animate-pulse rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900" />
-              <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                {[0, 1, 2, 3].map((idx) => (
-                  <div
-                    key={idx}
-                    className="h-20 animate-pulse rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900"
-                  />
-                ))}
-              </div>
-              <div className="h-64 animate-pulse rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900" />
+            <div className="mt-2 space-y-4">
+              <div className="h-44 animate-pulse rounded-3xl bg-white shadow-xs ring-1 ring-slate-200/60 dark:bg-slate-900 dark:ring-slate-800" />
+              <div className="h-32 animate-pulse rounded-2xl bg-white shadow-xs ring-1 ring-slate-200/60 dark:bg-slate-900 dark:ring-slate-800" />
+              <div className="h-48 animate-pulse rounded-2xl bg-white shadow-xs ring-1 ring-slate-200/60 dark:bg-slate-900 dark:ring-slate-800" />
             </div>
           ) : (
-            <>
-              <FamilySummaryCard
-                myBalance={myBalance}
-                allBalances={balances}
-                bills={bills}
-                activeFamiliesCount={activeFamiliesCount}
-                isAdmin={isAdmin}
-              />
+            <div className="mt-2">
+              {activeTab === 'home' && (
+                <HomeView
+                  myFamily={myFamily}
+                  myBalance={myBalance}
+                  allBalances={balances}
+                  bills={bills}
+                  families={families}
+                  transfers={transfers}
+                  monthlyData={monthlyData}
+                  activeFamiliesCount={activeFamiliesCount}
+                  isAdmin={isAdmin}
+                  theme={theme}
+                  onAddExpense={() => handleSelectTab('add')}
+                  onViewActivity={() => handleSelectTab('activity')}
+                  onViewBalances={() => handleSelectTab('balances')}
+                  onQuickSettle={handleQuickSettle}
+                />
+              )}
 
-              <ExpenseForm
-                families={families}
-                myFamilyId={myFamily?.id ?? null}
-                editingBill={editingBill}
-                onCancelEdit={() => setEditingBill(null)}
-              />
+              {activeTab === 'activity' && (
+                <BillsList
+                  bills={bills}
+                  families={families}
+                  currentUid={user.uid}
+                  isAdmin={isAdmin}
+                  onEditBill={handleEditBill}
+                />
+              )}
 
-              <BalancesAndTransfers
-                balances={balances}
-                transfers={transfers}
-                myFamilyId={myFamily?.id ?? null}
-              />
+              {activeTab === 'add' && (
+                <ExpenseForm
+                  families={families}
+                  myFamilyId={myFamily?.id ?? null}
+                  editingBill={editingBill}
+                  onCancelEdit={() => {
+                    setEditingBill(null);
+                    setActiveTab(previousTab === 'add' ? 'home' : previousTab);
+                  }}
+                  onBack={() => {
+                    setEditingBill(null);
+                    setActiveTab(previousTab === 'add' ? 'home' : previousTab);
+                  }}
+                  onSaved={() => {
+                    setEditingBill(null);
+                    setActiveTab('home');
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
+                />
+              )}
 
-              <MonthlyChart
-                data={monthlyData}
-                hasMyFamily={Boolean(myFamily)}
-                theme={theme}
-              />
+              {activeTab === 'balances' && (
+                <BalancesAndTransfers
+                  balances={balances}
+                  transfers={transfers}
+                  myFamilyId={myFamily?.id ?? null}
+                  pendingTransferToOpen={pendingTransferToOpen}
+                  onClearPendingTransfer={() => setPendingTransferToOpen(null)}
+                />
+              )}
 
-              <BillsList
-                bills={bills}
-                families={families}
-                currentUid={user.uid}
-                isAdmin={isAdmin}
-                onEditBill={handleEditBill}
-              />
-
-              <AccountAndAdmin
-                user={user}
-                isAdmin={isAdmin}
-                families={families}
-                onChangeUserLanguage={handleLanguageChange}
-              />
-            </>
+              {activeTab === 'profile' && (
+                <AccountAndAdmin
+                  user={user}
+                  myFamily={myFamily}
+                  isAdmin={isAdmin}
+                  families={families}
+                  theme={theme}
+                  onToggleTheme={toggleTheme}
+                  onChangeUserLanguage={handleLanguageChange}
+                  onSignOut={handleSignOut}
+                />
+              )}
+            </div>
           )}
         </main>
 
-        <footer className="border-t border-slate-200 py-6 text-center text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
-          {t.nav.footer}
-        </footer>
+        {/* Persistent iOS-style mobile bottom tab bar (hidden when keyboard is open) */}
+        <BottomNav
+          activeTab={activeTab}
+          onSelectTab={handleSelectTab}
+          hidden={keyboardOpen}
+          pendingCount={myPendingCount}
+        />
       </div>
     );
   }

@@ -42,7 +42,13 @@ export function LoginView({ theme, onToggleTheme }: LoginViewProps) {
   }
 
   return (
-    <div className="flex min-h-screen flex-col bg-slate-50 dark:bg-slate-950">
+    <div
+      className="flex min-h-screen flex-col bg-slate-50 dark:bg-slate-950"
+      style={{
+        paddingTop: 'env(safe-area-inset-top)',
+        paddingBottom: 'env(safe-area-inset-bottom)',
+      }}
+    >
       <div className="flex items-center justify-end gap-2 p-4 sm:p-6">
         <LanguageSelect value={language} onChange={setLanguage} />
         <ThemeToggle theme={theme} onToggle={onToggleTheme} />
@@ -50,7 +56,14 @@ export function LoginView({ theme, onToggleTheme }: LoginViewProps) {
 
       <main className="flex flex-1 items-center justify-center px-4 pb-16 pt-2">
         <div className="w-full max-w-md">
-          <div className="mb-8 text-center">
+          <div className="mb-8 flex flex-col items-center text-center">
+            <img
+              src="/apple-touch-icon.png"
+              alt=""
+              width={64}
+              height={64}
+              className="mb-4 h-16 w-16 rounded-2xl shadow-sm"
+            />
             <h1 className="font-display text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
               Family Split
             </h1>
@@ -198,7 +211,13 @@ export function VerifyEmailView({ user, theme, onToggleTheme, onVerified }: Veri
   }
 
   return (
-    <div className="flex min-h-screen flex-col bg-slate-50 dark:bg-slate-950">
+    <div
+      className="flex min-h-screen flex-col bg-slate-50 dark:bg-slate-950"
+      style={{
+        paddingTop: 'env(safe-area-inset-top)',
+        paddingBottom: 'env(safe-area-inset-bottom)',
+      }}
+    >
       <div className="flex items-center justify-end gap-2 p-4 sm:p-6">
         <LanguageSelect value={language} onChange={setLanguage} />
         <ThemeToggle theme={theme} onToggle={onToggleTheme} />
@@ -273,7 +292,13 @@ export function NoAccessView({ user, theme, onToggleTheme, onRetry }: NoAccessVi
   }
 
   return (
-    <div className="flex min-h-screen flex-col bg-slate-50 dark:bg-slate-950">
+    <div
+      className="flex min-h-screen flex-col bg-slate-50 dark:bg-slate-950"
+      style={{
+        paddingTop: 'env(safe-area-inset-top)',
+        paddingBottom: 'env(safe-area-inset-bottom)',
+      }}
+    >
       <div className="flex items-center justify-end gap-2 p-4 sm:p-6">
         <LanguageSelect value={language} onChange={setLanguage} />
         <ThemeToggle theme={theme} onToggle={onToggleTheme} />

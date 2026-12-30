@@ -1,9 +1,10 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as Collapsible from '@radix-ui/react-collapsible';
-import { Check, ChevronDown, Plus, Save, X } from 'lucide-react';
+import { ArrowLeft, Check, ChevronDown, Plus, Save, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { toast } from 'sonner';
+import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import { getFriendlyFirestoreError } from '../lib/firebase';
 import { createExpense, updateExpense } from '../lib/firestoreApi';
 import { useI18n } from '../lib/i18n';
@@ -11,7 +12,6 @@ import { createBillSchema, type BillFormValues } from '../lib/schemas';
 import {
   centsToInputBRL,
   computeSharesByFamily,
-  formatBRL,
   getFamilySharesForMode,
   getTotalShares,
   parseBRLToCents,
@@ -24,6 +24,7 @@ import {
   type Family,
   type ParticipationMode,
 } from '../types';
+import { FamilyAvatar } from './ui/CategoryIcon';
 import { SelectField } from './ui/SelectField';
 
 interface ExpenseFormProps {
@@ -31,6 +32,8 @@ interface ExpenseFormProps {
   myFamilyId: string | null;
   editingBill: Bill | null;
   onCancelEdit: () => void;
+  onBack?: () => void;
+  onSaved?: () => void;
 }
 
 const MODE_ORDER: ParticipationMode[] = ['with_kids', 'adult_only', 'out'];
@@ -40,12 +43,15 @@ export function ExpenseForm({
   myFamilyId,
   editingBill,
   onCancelEdit,
+  onBack,
+  onSaved,
 }: ExpenseFormProps) {
-  const { language, t } = useI18n();
+  const { language, t, formatCurrency } = useI18n();
+  const isOnline = useOnlineStatus();
   const activeFamilies = useMemo(() => families.filter((f) => f.active), [families]);
   const [participants, setParticipants] = useState<Record<string, ParticipationMode>>({});
   const [participantError, setParticipantError] = useState<string | null>(null);
-  const [splitOpen, setSplitOpen] = useState(false);
+  const [splitOpen, setSplitOpen] = useState(true);
 
   const schema = useMemo(() => createBillSchema(t.validation), [t.validation]);
 
@@ -90,6 +96,7 @@ export function ExpenseForm({
       }
       setParticipants(next);
       setParticipantError(null);
+      setSplitOpen(true);
     } else {
       reset({
         title: '',
@@ -161,7 +168,14 @@ export function ExpenseForm({
     [activeFamilies, participants],
   );
 
+  const isCustomSelection = !allWithKidsSelected && !allAdultOnlySelected;
+
   async function onSubmit(values: BillFormValues) {
+    if (!isOnline) {
+      toast.error(t.auth.errors.offline);
+      return;
+    }
+
     const cents = parseBRLToCents(values.amountText);
     if (!cents) return;
 
@@ -192,6 +206,7 @@ export function ExpenseForm({
         });
         toast.success(t.toasts.expenseUpdated);
         onCancelEdit();
+        onSaved?.();
       } else {
         await createExpense({
           title: values.title,
@@ -217,6 +232,7 @@ export function ExpenseForm({
           defaults[f.id] = f.kidsCount > 0 ? 'with_kids' : 'adult_only';
         }
         setParticipants(defaults);
+        onSaved?.();
       }
     } catch (error) {
       toast.error(getFriendlyFirestoreError(error, language));
@@ -225,10 +241,7 @@ export function ExpenseForm({
 
   if (activeFamilies.length === 0) {
     return (
-      <section
-        id="lancar"
-        className="scroll-mt-20 rounded-xl border border-slate-200 bg-white p-5 sm:p-6 dark:border-slate-800 dark:bg-slate-900"
-      >
+      <section className="view-enter rounded-2xl bg-white p-6 shadow-xs ring-1 ring-slate-200/70 dark:bg-slate-900 dark:ring-slate-800">
         <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-slate-100">
           {t.expenseForm.emptyTitle}
         </h2>
@@ -240,24 +253,34 @@ export function ExpenseForm({
   }
 
   return (
-    <section
-      id="lancar"
-      className="scroll-mt-20 rounded-xl border border-slate-200 bg-white p-5 sm:p-6 dark:border-slate-800 dark:bg-slate-900"
-    >
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-slate-100">
-            {editingBill ? t.expenseForm.editTitle : t.expenseForm.createTitle}
-          </h2>
-          <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-            {t.expenseForm.subtitle}
-          </p>
+    <section className="view-enter space-y-4">
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-2.5">
+          {onBack && (
+            <button
+              type="button"
+              onClick={onBack}
+              aria-label={t.nav.back}
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-slate-700 shadow-xs ring-1 ring-slate-200/80 transition-colors hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-200 dark:ring-slate-800 dark:hover:bg-slate-800"
+            >
+              <ArrowLeft className="h-5 w-5" aria-hidden="true" />
+            </button>
+          )}
+          <div className="min-w-0">
+            <h1 className="font-display text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
+              {editingBill ? t.expenseForm.editTitle : t.expenseForm.createTitle}
+            </h1>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              {t.expenseForm.subtitle}
+            </p>
+          </div>
         </div>
+
         {editingBill && (
           <button
             type="button"
             onClick={onCancelEdit}
-            className="flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+            className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-xl px-3 text-xs font-medium text-slate-600 hover:bg-slate-200/60 dark:text-slate-300 dark:hover:bg-slate-800"
           >
             <X className="h-3.5 w-3.5" aria-hidden="true" />
             {t.common.cancel}
@@ -265,98 +288,121 @@ export function ExpenseForm({
         )}
       </div>
 
-      <form onSubmit={handleSubmit(onSubmit)} className="mt-5 space-y-5" noValidate>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="sm:col-span-2">
+      <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
+        {/* Prominent decimal amount card */}
+        <div className="rounded-2xl bg-white p-5 shadow-xs ring-1 ring-slate-200/70 dark:bg-slate-900 dark:ring-slate-800">
+          <label
+            htmlFor="bill-amount"
+            className="block text-xs font-medium text-slate-500 dark:text-slate-400"
+          >
+            {t.expenseForm.amountLabel}
+          </label>
+          <div className="mt-1.5 flex items-baseline gap-2">
+            <span
+              className="font-display text-2xl font-semibold text-teal-700 dark:text-teal-400"
+              aria-hidden="true"
+            >
+              R$
+            </span>
+            <input
+              id="bill-amount"
+              type="text"
+              inputMode="decimal"
+              enterKeyHint="next"
+              autoComplete="off"
+              placeholder="0,00"
+              {...register('amountText')}
+              className="w-full min-w-0 bg-transparent font-display text-4xl font-bold tracking-tight tabular-nums text-slate-900 placeholder:text-slate-300 focus:outline-none dark:text-slate-100 dark:placeholder:text-slate-600"
+            />
+          </div>
+          {errors.amountText && (
+            <p className="mt-2 text-xs text-rose-700 dark:text-rose-400">
+              {errors.amountText.message}
+            </p>
+          )}
+          {amountCents > 0 && totalShares > 0 && (
+            <p className="mt-2 border-t border-slate-100 pt-2 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
+              {t.expenseForm.totalPeople(totalShares)} ·{' '}
+              <span className="font-semibold text-teal-700 dark:text-teal-400">
+                {t.expenseForm.perPerson(formatCurrency(Math.round(amountCents / totalShares)))}
+              </span>
+            </p>
+          )}
+        </div>
+
+        {/* Core expense fields */}
+        <div className="space-y-4 rounded-2xl bg-white p-5 shadow-xs ring-1 ring-slate-200/70 dark:bg-slate-900 dark:ring-slate-800">
+          <div>
             <label
               htmlFor="bill-title"
-              className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300"
+              className="mb-1.5 block text-xs font-medium text-slate-600 dark:text-slate-300"
             >
               {t.expenseForm.descriptionLabel}
             </label>
             <input
               id="bill-title"
               type="text"
+              enterKeyHint="next"
               placeholder={t.expenseForm.descriptionPlaceholder}
               {...register('title')}
-              className="h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-teal-400"
+              className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-base text-slate-900 placeholder:text-slate-400 focus:border-teal-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-600/20 sm:text-sm dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-teal-400 dark:focus:bg-slate-950"
             />
             {errors.title && (
               <p className="mt-1 text-xs text-rose-700 dark:text-rose-400">{errors.title.message}</p>
             )}
           </div>
 
-          <div>
-            <label
-              htmlFor="bill-amount"
-              className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300"
-            >
-              {t.expenseForm.amountLabel}
-            </label>
-            <input
-              id="bill-amount"
-              type="text"
-              inputMode="decimal"
-              placeholder="0,00"
-              {...register('amountText')}
-              className="h-11 w-full rounded-lg border border-slate-300 bg-white px-3 font-mono text-sm tabular-nums text-slate-900 placeholder:text-slate-400 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-teal-400"
-            />
-            {errors.amountText && (
-              <p className="mt-1 text-xs text-rose-700 dark:text-rose-400">
-                {errors.amountText.message}
-              </p>
-            )}
-          </div>
-
-          <div className="min-w-0">
-            <label
-              htmlFor="bill-date"
-              className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300"
-            >
-              {t.expenseForm.dateLabel}
-            </label>
-            <input
-              id="bill-date"
-              type="date"
-              {...register('date')}
-              className="block h-11 w-full min-w-0 max-w-full appearance-none rounded-lg border border-slate-300 bg-white px-3 text-left text-sm text-slate-900 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:border-teal-400"
-            />
-            {errors.date && (
-              <p className="mt-1 text-xs text-rose-700 dark:text-rose-400">{errors.date.message}</p>
-            )}
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div>
-            <label
-              htmlFor="bill-category"
-              className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300"
-            >
-              {t.expenseForm.categoryLabel}
-            </label>
-            <Controller
-              control={control}
-              name="category"
-              render={({ field }) => (
-                <SelectField
-                  id="bill-category"
-                  value={field.value}
-                  onValueChange={field.onChange}
-                  options={EXPENSE_CATEGORIES.map((c) => ({
-                    value: c.value,
-                    label: t.categories[c.value],
-                  }))}
-                  ariaLabel={t.expenseForm.categoryAria}
-                />
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="min-w-0">
+              <label
+                htmlFor="bill-date"
+                className="mb-1.5 block text-xs font-medium text-slate-600 dark:text-slate-300"
+              >
+                {t.expenseForm.dateLabel}
+              </label>
+              <input
+                id="bill-date"
+                type="date"
+                {...register('date')}
+                className="block h-12 w-full min-w-0 max-w-full appearance-none rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-left text-base text-slate-900 focus:border-teal-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-600/20 sm:text-sm dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:border-teal-400"
+              />
+              {errors.date && (
+                <p className="mt-1 text-xs text-rose-700 dark:text-rose-400">
+                  {errors.date.message}
+                </p>
               )}
-            />
+            </div>
+
+            <div>
+              <label
+                htmlFor="bill-category"
+                className="mb-1.5 block text-xs font-medium text-slate-600 dark:text-slate-300"
+              >
+                {t.expenseForm.categoryLabel}
+              </label>
+              <Controller
+                control={control}
+                name="category"
+                render={({ field }) => (
+                  <SelectField
+                    id="bill-category"
+                    value={field.value}
+                    onValueChange={field.onChange}
+                    options={EXPENSE_CATEGORIES.map((c) => ({
+                      value: c.value,
+                      label: t.categories[c.value],
+                    }))}
+                    ariaLabel={t.expenseForm.categoryAria}
+                  />
+                )}
+              />
+            </div>
           </div>
 
           <div>
             <label
               htmlFor="bill-payer"
-              className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300"
+              className="mb-1.5 block text-xs font-medium text-slate-600 dark:text-slate-300"
             >
               {t.expenseForm.payerLabel}
             </label>
@@ -386,109 +432,132 @@ export function ExpenseForm({
           </div>
         </div>
 
-        {/* Participation per family (accordion) */}
+        {/* Participant selector with clear presets and live split preview */}
         <Collapsible.Root
           open={splitOpen}
           onOpenChange={setSplitOpen}
-          className="border-t border-slate-100 pt-4 dark:border-slate-800"
+          className="rounded-2xl bg-white p-5 shadow-xs ring-1 ring-slate-200/70 dark:bg-slate-900 dark:ring-slate-800"
         >
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="space-y-3">
             <Collapsible.Trigger
               type="button"
-              className="group flex min-w-0 flex-1 items-center justify-between gap-2 rounded-lg py-1 pr-1 text-left transition-colors hover:bg-slate-50/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 dark:hover:bg-slate-800/50"
+              className="flex w-full items-center justify-between gap-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 rounded-lg"
             >
               <div className="min-w-0">
-                <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                  {t.expenseForm.splitTitle}
-                </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">
+                    {t.expenseForm.splitTitle}
+                  </h2>
+                  {isCustomSelection && (
+                    <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-900 dark:bg-amber-950/70 dark:text-amber-300">
+                      {t.expenseForm.customSelection}
+                    </span>
+                  )}
+                </div>
+                <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
                   {t.expenseForm.totalPeople(totalShares)}
-                  {amountCents > 0 && totalShares > 0
-                    ? ` · ${t.expenseForm.perPerson(formatBRL(Math.round(amountCents / totalShares)))}`
-                    : ''}
                 </p>
               </div>
               <ChevronDown
-                className={`h-4 w-4 shrink-0 text-slate-500 transition-transform duration-200 dark:text-slate-400 ${
+                className={`h-4 w-4 shrink-0 text-slate-400 transition-transform duration-200 ${
                   splitOpen ? 'rotate-180' : ''
                 }`}
                 aria-hidden="true"
               />
             </Collapsible.Trigger>
 
+            {/* Crystal clear preset buttons */}
             <div
               role="group"
               aria-label={t.expenseForm.splitTitle}
-              className="flex shrink-0 flex-wrap items-center gap-2"
+              className="grid grid-cols-2 gap-2"
             >
               <button
                 type="button"
                 aria-pressed={allWithKidsSelected}
                 disabled={!hasAnyFamilyWithKids}
                 onClick={() => setAllModes('with_kids')}
-                className={`inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-40 dark:focus-visible:ring-offset-slate-900 ${
+                className={`inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 disabled:cursor-not-allowed disabled:opacity-40 ${
                   allWithKidsSelected
-                    ? 'border-teal-700 bg-teal-700 text-white shadow-xs dark:border-teal-500 dark:bg-teal-600 dark:text-white'
-                    : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
+                    ? 'border-teal-700 bg-teal-700 text-white shadow-xs dark:border-teal-500 dark:bg-teal-500 dark:text-slate-950'
+                    : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700'
                 }`}
               >
                 {allWithKidsSelected && <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
-                {t.expenseForm.allWithKids}
+                <span>{t.expenseForm.allWithKids}</span>
               </button>
               <button
                 type="button"
                 aria-pressed={allAdultOnlySelected}
                 onClick={() => setAllModes('adult_only')}
-                className={`inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-1 dark:focus-visible:ring-offset-slate-900 ${
+                className={`inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
                   allAdultOnlySelected
-                    ? 'border-teal-700 bg-teal-700 text-white shadow-xs dark:border-teal-500 dark:bg-teal-600 dark:text-white'
-                    : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
+                    ? 'border-teal-700 bg-teal-700 text-white shadow-xs dark:border-teal-500 dark:bg-teal-500 dark:text-slate-950'
+                    : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700'
                 }`}
               >
                 {allAdultOnlySelected && <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
-                {t.expenseForm.adultsOnly}
+                <span>{t.expenseForm.adultsOnly}</span>
               </button>
             </div>
           </div>
 
           <Collapsible.Content className="collapsible-content">
-            <div className="mt-3 divide-y divide-slate-100 rounded-lg border border-slate-200 dark:divide-slate-800 dark:border-slate-800">
+            <ul className="mt-4 divide-y divide-slate-100 border-t border-slate-100 dark:divide-slate-800 dark:border-slate-800">
               {activeFamilies.map((family) => {
                 const mode = participants[family.id] ?? 'with_kids';
                 const shareCount = getFamilySharesForMode(family, mode);
                 const familyCents = previewSplit[family.id] ?? 0;
 
                 return (
-                  <div
-                    key={family.id}
-                    className="flex flex-col gap-3 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between"
-                  >
-                    <div className="min-w-0">
-                      <div className="flex items-baseline gap-2">
-                        <span className="truncate text-sm font-medium text-slate-900 dark:text-slate-100">
-                          {family.name}
-                        </span>
-                        <span className="shrink-0 text-xs text-slate-500 dark:text-slate-400">
-                          {shareCount === 1
-                            ? t.common.oneShare
-                            : t.common.sharesCount(shareCount)}
-                          {amountCents > 0 && shareCount > 0 ? ` · ${formatBRL(familyCents)}` : ''}
-                        </span>
+                  <li key={family.id} className="space-y-2.5 py-3.5 last:pb-1">
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <FamilyAvatar
+                          name={family.name}
+                          seed={family.id}
+                          size="sm"
+                          highlight={family.id === myFamilyId}
+                        />
+                        <div className="min-w-0">
+                          <p className="break-words text-sm font-medium text-slate-900 dark:text-slate-100">
+                            {family.name}
+                          </p>
+                          <p className="text-xs text-slate-500 dark:text-slate-400">
+                            {family.adultName} ·{' '}
+                            {family.kidsCount === 0
+                              ? t.common.noKids
+                              : family.kidsCount === 1
+                                ? t.common.oneKid
+                                : t.common.kidsCount(family.kidsCount)}
+                          </p>
+                        </div>
                       </div>
-                      <p className="text-xs text-slate-500 dark:text-slate-400">
-                        {family.adultName} ·{' '}
-                        {family.kidsCount === 0
-                          ? t.common.noKids
-                          : family.kidsCount === 1
-                            ? t.common.oneKid
-                            : t.common.kidsCount(family.kidsCount)}
-                      </p>
+
+                      <div className="shrink-0 text-right">
+                        {amountCents > 0 && shareCount > 0 ? (
+                          <p className="font-mono text-sm font-semibold tabular-nums text-slate-900 dark:text-slate-100">
+                            {formatCurrency(familyCents)}
+                          </p>
+                        ) : (
+                          <p className="font-mono text-sm tabular-nums text-slate-400">
+                            {mode === 'out' ? '—' : formatCurrency(0)}
+                          </p>
+                        )}
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                          {shareCount === 0
+                            ? t.participation.out
+                            : shareCount === 1
+                              ? t.common.oneShare
+                              : t.common.sharesCount(shareCount)}
+                        </p>
+                      </div>
                     </div>
 
                     <div
                       role="group"
                       aria-label={t.expenseForm.participationAria(family.name)}
-                      className="grid grid-cols-3 gap-1 rounded-lg bg-slate-100 p-1 sm:w-auto sm:shrink-0 dark:bg-slate-800"
+                      className="grid grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-800"
                     >
                       {MODE_ORDER.map((opt) => {
                         const active = mode === opt;
@@ -497,14 +566,15 @@ export function ExpenseForm({
                           <button
                             key={opt}
                             type="button"
+                            aria-pressed={active}
                             disabled={disabledOption}
                             onClick={() => {
                               setParticipants((prev) => ({ ...prev, [family.id]: opt }));
                               setParticipantError(null);
                             }}
-                            className={`min-h-[38px] whitespace-nowrap rounded-md px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 disabled:cursor-not-allowed disabled:opacity-40 sm:px-3 ${
+                            className={`inline-flex min-h-10 items-center justify-center gap-1 whitespace-nowrap rounded-lg px-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 disabled:cursor-not-allowed disabled:opacity-35 ${
                               active
-                                ? 'bg-teal-700 text-white shadow-xs dark:bg-teal-600 dark:text-white'
+                                ? 'bg-teal-700 text-white shadow-xs dark:bg-teal-500 dark:text-slate-950'
                                 : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
                             }`}
                           >
@@ -514,50 +584,55 @@ export function ExpenseForm({
                         );
                       })}
                     </div>
-                  </div>
+                  </li>
                 );
               })}
-            </div>
+            </ul>
           </Collapsible.Content>
 
           {participantError && (
-            <p className="mt-2 text-xs text-rose-700 dark:text-rose-400">{participantError}</p>
+            <p className="mt-3 text-xs font-medium text-rose-700 dark:text-rose-400">
+              {participantError}
+            </p>
           )}
         </Collapsible.Root>
 
-        <div>
+        {/* Optional notes */}
+        <div className="rounded-2xl bg-white p-5 shadow-xs ring-1 ring-slate-200/70 dark:bg-slate-900 dark:ring-slate-800">
           <label
             htmlFor="bill-notes"
-            className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300"
+            className="mb-1.5 block text-xs font-medium text-slate-600 dark:text-slate-300"
           >
             {t.expenseForm.notesLabel}
           </label>
           <input
             id="bill-notes"
             type="text"
+            enterKeyHint="done"
             placeholder={t.expenseForm.notesPlaceholder}
             {...register('notes')}
-            className="h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-teal-400"
+            className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-base text-slate-900 placeholder:text-slate-400 focus:border-teal-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-600/20 sm:text-sm dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-teal-400"
           />
           {errors.notes && (
             <p className="mt-1 text-xs text-rose-700 dark:text-rose-400">{errors.notes.message}</p>
           )}
         </div>
 
-        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        {/* Submit bar */}
+        <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-end">
           {editingBill && (
             <button
               type="button"
               onClick={onCancelEdit}
-              className="min-h-[44px] rounded-lg border border-slate-300 bg-white px-5 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+              className="min-h-12 rounded-2xl border border-slate-300 bg-white px-5 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
             >
               {t.expenseForm.cancelEdit}
             </button>
           )}
           <button
             type="submit"
-            disabled={isSubmitting}
-            className="flex min-h-[44px] items-center justify-center gap-2 rounded-lg bg-teal-700 px-6 text-sm font-semibold text-white transition-colors hover:bg-teal-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2 disabled:opacity-60 dark:bg-teal-600 dark:hover:bg-teal-500 dark:focus-visible:ring-offset-slate-900"
+            disabled={isSubmitting || !isOnline}
+            className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-teal-700 px-6 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-teal-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2 disabled:opacity-60 sm:w-auto dark:bg-teal-500 dark:text-slate-950 dark:hover:bg-teal-400 dark:focus-visible:ring-offset-slate-950"
           >
             {editingBill ? (
               <>
