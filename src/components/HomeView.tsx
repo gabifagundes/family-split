@@ -8,7 +8,7 @@ import type {
   MonthlySpending,
   SuggestedTransfer,
 } from '../types';
-import { CategoryIcon, FamilyAvatar } from './ui/CategoryIcon';
+import { CategoryIcon, FamilyAvatar, getInitials } from './ui/CategoryIcon';
 
 const LazyMonthlyChart = lazy(() =>
   import('./MonthlyChart').then((mod) => ({ default: mod.MonthlyChart })),
@@ -84,31 +84,43 @@ export function HomeView({
   );
 
   const netCents = myBalance?.netCents ?? 0;
-  const isPositive = netCents > 0;
-  const isNegative = netCents < 0;
+  const isPositive = Boolean(myBalance) && netCents > 0;
+  const isNegative = Boolean(myBalance) && netCents < 0;
+
+  const heroCardClass = isPositive
+    ? 'bg-gradient-to-br from-teal-700 via-teal-700 to-teal-800 dark:from-teal-900 dark:via-teal-900 dark:to-slate-900'
+    : isNegative
+      ? 'bg-gradient-to-br from-rose-700 via-rose-700 to-rose-800 dark:from-rose-900 dark:via-rose-900 dark:to-slate-900'
+      : 'bg-gradient-to-br from-slate-700 via-slate-700 to-slate-800 dark:from-slate-800 dark:via-slate-800 dark:to-slate-900';
+
+  const heroMutedTextClass = isPositive
+    ? 'text-teal-100/90'
+    : isNegative
+      ? 'text-rose-100/90'
+      : 'text-slate-200/90';
 
   return (
     <div className="view-enter space-y-5">
       {/* Hero personal balance */}
       <section
         aria-label={t.summary.ariaLabel}
-        className="overflow-hidden rounded-3xl bg-gradient-to-br from-teal-700 via-teal-700 to-teal-800 p-6 text-white shadow-sm dark:from-teal-900 dark:via-teal-900 dark:to-slate-900"
+        className={`overflow-hidden rounded-3xl p-6 text-white shadow-sm transition-colors ${heroCardClass}`}
       >
         {myBalance ? (
           <>
             <div className="flex items-center justify-between gap-3">
               <div className="flex min-w-0 items-center gap-2.5">
-                <FamilyAvatar
-                  name={myBalance.family.name}
-                  seed={myBalance.family.id}
-                  size="sm"
-                  highlight
-                />
+                <span
+                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/20 font-display text-xs font-semibold tracking-tight text-white"
+                  aria-hidden="true"
+                >
+                  {getInitials(myBalance.family.name)}
+                </span>
                 <div className="min-w-0">
                   <p className="truncate text-sm font-semibold text-white">
                     {myBalance.family.name}
                   </p>
-                  <p className="text-xs text-teal-100/90">
+                  <p className={`text-xs ${heroMutedTextClass}`}>
                     {myBalance.family.kidsCount === 0
                       ? t.summary.onePersonDetail
                       : t.summary.familyPeopleDetail(
@@ -118,15 +130,7 @@ export function HomeView({
                   </p>
                 </div>
               </div>
-              <span
-                className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold ${
-                  isPositive
-                    ? 'bg-emerald-400/25 text-emerald-50'
-                    : isNegative
-                      ? 'bg-rose-400/25 text-rose-50'
-                      : 'bg-white/15 text-teal-50'
-                }`}
-              >
+              <span className="shrink-0 rounded-full bg-white/20 px-2.5 py-1 text-[11px] font-semibold text-white">
                 {isPositive
                   ? t.summary.toReceive
                   : isNegative
@@ -137,19 +141,19 @@ export function HomeView({
 
             <div className="mt-5">
               <p className="font-display text-4xl font-bold tracking-tight tabular-nums sm:text-[42px]">
-                {formatCurrency(Math.abs(netCents))}
+                {isNegative ? `-${formatCurrency(Math.abs(netCents))}` : formatCurrency(Math.abs(netCents))}
               </p>
             </div>
 
             <div className="mt-5 flex items-center justify-between gap-4 border-t border-white/15 pt-4 text-xs">
               <div>
-                <p className="text-teal-100/80">{t.summary.paidInExpenses}</p>
+                <p className={heroMutedTextClass}>{t.summary.paidInExpenses}</p>
                 <p className="mt-0.5 font-mono text-sm font-semibold tabular-nums text-white">
                   {formatCurrency(myBalance.paidCents)}
                 </p>
               </div>
               <div className="text-right">
-                <p className="text-teal-100/80">{t.summary.yourShare}</p>
+                <p className={heroMutedTextClass}>{t.summary.yourShare}</p>
                 <p className="mt-0.5 font-mono text-sm font-semibold tabular-nums text-white">
                   {formatCurrency(myBalance.owedCents)}
                 </p>
@@ -158,11 +162,11 @@ export function HomeView({
           </>
         ) : (
           <div className="space-y-2">
-            <p className="text-xs font-medium text-teal-100/90">{t.summary.groupSummary}</p>
+            <p className={`text-xs font-medium ${heroMutedTextClass}`}>{t.summary.groupSummary}</p>
             <p className="font-display text-3xl font-bold tracking-tight tabular-nums">
               {formatCurrency(totalSpentCents)}
             </p>
-            <p className="text-xs text-teal-100/90">
+            <p className={`text-xs ${heroMutedTextClass}`}>
               {isAdmin ? t.summary.adminHint : t.summary.unlinkedHint}
             </p>
           </div>
