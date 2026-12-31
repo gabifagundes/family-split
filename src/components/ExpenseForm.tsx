@@ -205,7 +205,6 @@ export function ExpenseForm({
           notes: values.notes,
         });
         toast.success(t.toasts.expenseUpdated);
-        onCancelEdit();
         onSaved?.();
       } else {
         await createExpense({

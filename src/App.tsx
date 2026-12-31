@@ -86,6 +86,7 @@ function FamilySplitApp() {
 
   const [activeTab, setActiveTab] = useState<AppTab>('home');
   const [previousTab, setPreviousTab] = useState<AppTab>('home');
+  const [focusBillId, setFocusBillId] = useState<string | null>(null);
   const [pendingTransferToOpen, setPendingTransferToOpen] = useState<SuggestedTransfer | null>(null);
 
   const [authReady, setAuthReady] = useState(false);
@@ -318,6 +319,15 @@ function FamilySplitApp() {
     [activeTab],
   );
 
+  function handleOpenBill(billId: string) {
+    setFocusBillId(billId);
+    setActiveTab('activity');
+  }
+
+  const handleClearFocusBill = useCallback(() => {
+    setFocusBillId(null);
+  }, []);
+
   function handleEditBill(bill: Bill) {
     setPreviousTab(activeTab);
     setEditingBill(bill);
@@ -508,6 +518,7 @@ function FamilySplitApp() {
                   theme={theme}
                   onAddExpense={() => handleSelectTab('add')}
                   onViewActivity={() => handleSelectTab('activity')}
+                  onOpenBill={handleOpenBill}
                   onViewBalances={() => handleSelectTab('balances')}
                   onQuickSettle={handleQuickSettle}
                 />
@@ -520,6 +531,8 @@ function FamilySplitApp() {
                   currentUid={user.uid}
                   isAdmin={isAdmin}
                   onEditBill={handleEditBill}
+                  focusBillId={focusBillId}
+                  onClearFocusBill={handleClearFocusBill}
                 />
               )}
 
@@ -529,17 +542,31 @@ function FamilySplitApp() {
                   myFamilyId={myFamily?.id ?? null}
                   editingBill={editingBill}
                   onCancelEdit={() => {
+                    const billId = editingBill?.id ?? null;
                     setEditingBill(null);
+                    if (billId && previousTab === 'activity') {
+                      setFocusBillId(billId);
+                    }
                     setActiveTab(previousTab === 'add' ? 'home' : previousTab);
                   }}
                   onBack={() => {
+                    const billId = editingBill?.id ?? null;
                     setEditingBill(null);
+                    if (billId && previousTab === 'activity') {
+                      setFocusBillId(billId);
+                    }
                     setActiveTab(previousTab === 'add' ? 'home' : previousTab);
                   }}
                   onSaved={() => {
+                    const editedId = editingBill?.id ?? null;
                     setEditingBill(null);
-                    setActiveTab('home');
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                    if (editedId) {
+                      setFocusBillId(editedId);
+                      setActiveTab('activity');
+                    } else {
+                      setActiveTab('home');
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }
                   }}
                 />
               )}

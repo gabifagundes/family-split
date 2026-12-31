@@ -1,7 +1,8 @@
 import * as Collapsible from '@radix-ui/react-collapsible';
 import { ChevronDown, Pencil, Search, Trash2 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
+import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import { getFriendlyFirestoreError } from '../lib/firebase';
 import { deleteBillRecord } from '../lib/firestoreApi';
 import { useI18n } from '../lib/i18n';
@@ -17,17 +18,47 @@ interface BillsListProps {
   currentUid: string;
   isAdmin: boolean;
   onEditBill: (bill: Bill) => void;
+  focusBillId?: string | null;
+  onClearFocusBill?: () => void;
 }
 
 type TypeFilter = 'all' | 'expense' | 'settlement';
 
-export function BillsList({ bills, families, currentUid, isAdmin, onEditBill }: BillsListProps) {
+export function BillsList({
+  bills,
+  families,
+  currentUid,
+  isAdmin,
+  onEditBill,
+  focusBillId = null,
+  onClearFocusBill,
+}: BillsListProps) {
   const { language, t, formatDate, formatMonth, formatCurrency } = useI18n();
+  const isOnline = useOnlineStatus();
   const [searchTerm, setSearchTerm] = useState('');
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('all');
   const [monthFilter, setMonthFilter] = useState('all');
+  const [expandedBillId, setExpandedBillId] = useState<string | null>(null);
   const [billToDelete, setBillToDelete] = useState<Bill | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const deletingRef = useRef(false);
+
+  useEffect(() => {
+    if (!focusBillId) return;
+    setSearchTerm('');
+    setTypeFilter('all');
+    setMonthFilter('all');
+    setExpandedBillId(focusBillId);
+    const targetId = focusBillId;
+    const timer = window.setTimeout(() => {
+      document.getElementById(`bill-row-${targetId}`)?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'center',
+      });
+      onClearFocusBill?.();
+    }, 100);
+    return () => window.clearTimeout(timer);
+  }, [focusBillId, onClearFocusBill]);
 
   const familyMap = useMemo(() => {
     const map = new Map<string, Family>();
@@ -65,17 +96,26 @@ export function BillsList({ bills, families, currentUid, isAdmin, onEditBill }: 
   }, [bills, typeFilter, monthFilter, searchTerm, familyMap, t.categories]);
 
   async function handleDeleteConfirm() {
-    if (!billToDelete) return;
+    if (!billToDelete || deletingRef.current) return;
+    if (!isOnline) {
+      toast.error(t.auth.errors.offline);
+      return;
+    }
+    deletingRef.current = true;
     setDeleting(true);
     try {
       await deleteBillRecord(billToDelete.id);
       toast.success(
         billToDelete.type === 'settlement' ? t.toasts.settlementDeleted : t.toasts.expenseDeleted,
       );
+      if (expandedBillId === billToDelete.id) {
+        setExpandedBillId(null);
+      }
       setBillToDelete(null);
     } catch (error) {
       toast.error(getFriendlyFirestoreError(error, language));
     } finally {
+      deletingRef.current = false;
       setDeleting(false);
     }
   }
@@ -164,8 +204,11 @@ export function BillsList({ bills, families, currentUid, isAdmin, onEditBill }: 
             const receiverName = receiver?.name ?? t.common.familyFallback;
 
             return (
-              <li key={bill.id}>
-                <Collapsible.Root>
+              <li key={bill.id} id={`bill-row-${bill.id}`}>
+                <Collapsible.Root
+                  open={expandedBillId === bill.id}
+                  onOpenChange={(open) => setExpandedBillId(open ? bill.id : null)}
+                >
                   <Collapsible.Trigger className="group flex min-h-[64px] w-full items-start justify-between gap-3 px-4 py-3.5 text-left transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-teal-600 dark:hover:bg-slate-800/50">
                     <div className="flex min-w-0 flex-1 items-start gap-3">
                       <CategoryIcon category={bill.category} size="sm" />
@@ -251,13 +294,14 @@ export function BillsList({ bills, families, currentUid, isAdmin, onEditBill }: 
                       </p>
                     )}
 
-                    {canModify && (
+                    {canModify ? (
                       <div className="mt-3 flex items-center justify-end gap-2 border-t border-slate-200 pt-2.5 dark:border-slate-800">
                         {!isSettlement && (
                           <button
                             type="button"
+                            disabled={!isOnline}
                             onClick={() => onEditBill(bill)}
-                            className="flex min-h-10 items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 text-xs font-medium text-slate-700 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+                            className="flex min-h-10 items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 text-xs font-medium text-slate-700 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
                           >
                             <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                             {t.common.edit}
@@ -265,13 +309,18 @@ export function BillsList({ bills, families, currentUid, isAdmin, onEditBill }: 
                         )}
                         <button
                           type="button"
+                          disabled={!isOnline}
                           onClick={() => setBillToDelete(bill)}
-                          className="flex min-h-10 items-center gap-1.5 rounded-xl border border-rose-200 bg-white px-3.5 text-xs font-medium text-rose-700 hover:bg-rose-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-600 dark:border-rose-900/60 dark:bg-slate-900 dark:text-rose-400 dark:hover:bg-rose-950/50"
+                          className="flex min-h-10 items-center gap-1.5 rounded-xl border border-rose-200 bg-white px-3.5 text-xs font-medium text-rose-700 hover:bg-rose-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-600 disabled:opacity-50 dark:border-rose-900/60 dark:bg-slate-900 dark:text-rose-400 dark:hover:bg-rose-950/50"
                         >
                           <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                           {t.common.delete}
                         </button>
                       </div>
+                    ) : (
+                      <p className="mt-3 border-t border-slate-200 pt-2.5 text-[11px] text-slate-500 dark:border-slate-800 dark:text-slate-400">
+                        {t.bills.readOnlyHint}
+                      </p>
                     )}
                   </Collapsible.Content>
                 </Collapsible.Root>

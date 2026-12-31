@@ -1,4 +1,4 @@
-import { ArrowRight, BarChart3, ChevronDown, Plus } from 'lucide-react';
+import { ArrowRight, BarChart3, ChevronDown, ChevronRight, Plus } from 'lucide-react';
 import { lazy, Suspense, useMemo, useState } from 'react';
 import { useI18n } from '../lib/i18n';
 import type {
@@ -27,6 +27,7 @@ interface HomeViewProps {
   theme: 'light' | 'dark';
   onAddExpense: () => void;
   onViewActivity: () => void;
+  onOpenBill: (billId: string) => void;
   onViewBalances: () => void;
   onQuickSettle: (transfer: SuggestedTransfer) => void;
 }
@@ -44,6 +45,7 @@ export function HomeView({
   theme,
   onAddExpense,
   onViewActivity,
+  onOpenBill,
   onViewBalances,
   onQuickSettle,
 }: HomeViewProps) {
@@ -266,7 +268,7 @@ export function HomeView({
                 <li key={bill.id}>
                   <button
                     type="button"
-                    onClick={onViewActivity}
+                    onClick={() => onOpenBill(bill.id)}
                     className="flex min-h-[60px] w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/50"
                   >
                     <CategoryIcon category={bill.category} size="sm" />
@@ -278,9 +280,12 @@ export function HomeView({
                         {t.bills.paidByLine(payerName)} · {formatDate(bill.date)}
                       </p>
                     </div>
-                    <span className="shrink-0 font-mono text-sm font-semibold tabular-nums text-slate-900 dark:text-slate-100">
-                      {formatCurrency(bill.amountCents)}
-                    </span>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <span className="font-mono text-sm font-semibold tabular-nums text-slate-900 dark:text-slate-100">
+                        {formatCurrency(bill.amountCents)}
+                      </span>
+                      <ChevronRight className="h-4 w-4 text-slate-400" aria-hidden="true" />
+                    </div>
                   </button>
                 </li>
               );

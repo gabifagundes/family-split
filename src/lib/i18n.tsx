@@ -248,6 +248,7 @@ export interface Translations {
     deleteExpenseTitle: string;
     deleteDescription: (title: string, amount: string) => string;
     confirmDelete: string;
+    readOnlyHint: string;
   };
   account: {
     languageTitle: string;
@@ -582,7 +583,7 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     bills: {
       title: 'Contas e histórico',
       countSubtitle: (count) =>
-        `${count} ${count === 1 ? 'registro encontrado' : 'registros encontrados'}. Toque em um item para ver a divisão por família.`,
+        `${count} ${count === 1 ? 'registro encontrado' : 'registros encontrados'}. Toque em um item para ver detalhes, editar ou excluir.`,
       filterGroupAria: 'Filtrar tipo de lançamento',
       filterAll: 'Todas',
       filterExpenses: 'Despesas',
@@ -606,6 +607,7 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       deleteDescription: (title, amount) =>
         `Tem certeza de que deseja excluir "${title}" (${amount})? Os saldos serão recalculados imediatamente.`,
       confirmDelete: 'Sim, excluir',
+      readOnlyHint: 'Apenas quem lançou ou um administrador pode editar ou excluir este registro.',
     },
     account: {
       languageTitle: 'Idioma',
@@ -936,7 +938,7 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     bills: {
       title: 'Bills & history',
       countSubtitle: (count) =>
-        `${count} ${count === 1 ? 'entry found' : 'entries found'}. Tap an item to see the split per family.`,
+        `${count} ${count === 1 ? 'entry found' : 'entries found'}. Tap an item to view details, edit, or delete.`,
       filterGroupAria: 'Filter entry type',
       filterAll: 'All',
       filterExpenses: 'Expenses',
@@ -959,6 +961,7 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       deleteDescription: (title, amount) =>
         `Are you sure you want to delete "${title}" (${amount})? Balances will be recalculated immediately.`,
       confirmDelete: 'Yes, delete',
+      readOnlyHint: 'Only the person who added this entry or an admin can edit or delete it.',
     },
     account: {
       languageTitle: 'Language',
@@ -1290,7 +1293,7 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     bills: {
       title: 'Ausgaben & Verlauf',
       countSubtitle: (count) =>
-        `${count} ${count === 1 ? 'Eintrag gefunden' : 'Einträge gefunden'}. Tippe auf einen Eintrag für die Aufteilung.`,
+        `${count} ${count === 1 ? 'Eintrag gefunden' : 'Einträge gefunden'}. Tippe auf einen Eintrag für Details, Bearbeiten oder Löschen.`,
       filterGroupAria: 'Eintragstyp filtern',
       filterAll: 'Alle',
       filterExpenses: 'Ausgaben',
@@ -1313,6 +1316,7 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       deleteDescription: (title, amount) =>
         `Möchtest du "${title}" (${amount}) wirklich löschen? Die Salden werden sofort neu berechnet.`,
       confirmDelete: 'Ja, löschen',
+      readOnlyHint: 'Nur der Ersteller oder ein Admin kann diesen Eintrag bearbeiten oder löschen.',
     },
     account: {
       languageTitle: 'Sprache',
