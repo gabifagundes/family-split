@@ -298,6 +298,22 @@ function FamilySplitApp() {
     [families],
   );
 
+  // Active families settled at R$ 0,00 (with prior bill or settlement activity) are excluded from new expenses
+  const settledFamilyIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const item of balances) {
+      const hasActivity =
+        item.settlementsSentCents > 0 ||
+        item.settlementsReceivedCents > 0 ||
+        item.paidCents > 0 ||
+        item.owedCents > 0;
+      if (item.family.active && item.netCents === 0 && hasActivity) {
+        ids.add(item.family.id);
+      }
+    }
+    return ids;
+  }, [balances]);
+
   const myPendingCount = useMemo(() => {
     if (!myFamily) return 0;
     return transfers.filter(
@@ -540,6 +556,8 @@ function FamilySplitApp() {
                 <ExpenseForm
                   families={families}
                   myFamilyId={myFamily?.id ?? null}
+                  settledFamilyIds={settledFamilyIds}
+                  isAdmin={isAdmin}
                   editingBill={editingBill}
                   onCancelEdit={() => {
                     const billId = editingBill?.id ?? null;

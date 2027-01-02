@@ -1,7 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as Collapsible from '@radix-ui/react-collapsible';
-import { ArrowLeft, Check, ChevronDown, Plus, Save, X } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { ArrowLeft, Check, CheckCircle2, ChevronDown, Plus, Save, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { toast } from 'sonner';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
@@ -30,6 +30,8 @@ import { SelectField } from './ui/SelectField';
 interface ExpenseFormProps {
   families: Family[];
   myFamilyId: string | null;
+  settledFamilyIds?: Set<string>;
+  isAdmin?: boolean;
   editingBill: Bill | null;
   onCancelEdit: () => void;
   onBack?: () => void;
@@ -41,6 +43,8 @@ const MODE_ORDER: ParticipationMode[] = ['with_kids', 'adult_only', 'out'];
 export function ExpenseForm({
   families,
   myFamilyId,
+  settledFamilyIds,
+  isAdmin = false,
   editingBill,
   onCancelEdit,
   onBack,
@@ -48,7 +52,38 @@ export function ExpenseForm({
 }: ExpenseFormProps) {
   const { language, t, formatCurrency } = useI18n();
   const isOnline = useOnlineStatus();
+  const [includeSettled, setIncludeSettled] = useState(false);
+
   const activeFamilies = useMemo(() => families.filter((f) => f.active), [families]);
+
+  const excludedSettledFamilies = useMemo(() => {
+    if (editingBill || !settledFamilyIds || settledFamilyIds.size === 0) return [];
+    const excluded = activeFamilies.filter((f) => settledFamilyIds.has(f.id));
+    return excluded.length < activeFamilies.length ? excluded : [];
+  }, [activeFamilies, editingBill, settledFamilyIds]);
+
+  const eligibleFamilies = useMemo(() => {
+    if (editingBill) {
+      const referencedIds = new Set<string>([
+        editingBill.paidByFamilyId,
+        ...Object.keys(editingBill.participants),
+      ]);
+      return families.filter((f) => f.active || referencedIds.has(f.id));
+    }
+    if (includeSettled || !settledFamilyIds || settledFamilyIds.size === 0) {
+      return activeFamilies;
+    }
+    const remaining = activeFamilies.filter((f) => !settledFamilyIds.has(f.id));
+    return remaining.length > 0 ? remaining : activeFamilies;
+  }, [activeFamilies, editingBill, families, includeSettled, settledFamilyIds]);
+
+  const isMyFamilySettledOut = Boolean(
+    !editingBill &&
+      !isAdmin &&
+      myFamilyId &&
+      settledFamilyIds?.has(myFamilyId),
+  );
+
   const [participants, setParticipants] = useState<Record<string, ParticipationMode>>({});
   const [participantError, setParticipantError] = useState<string | null>(null);
   const [splitOpen, setSplitOpen] = useState(true);
@@ -57,9 +92,9 @@ export function ExpenseForm({
 
   const defaultPayerId = useMemo(() => {
     if (editingBill) return editingBill.paidByFamilyId;
-    if (myFamilyId && activeFamilies.some((f) => f.id === myFamilyId)) return myFamilyId;
-    return activeFamilies[0]?.id ?? '';
-  }, [editingBill, myFamilyId, activeFamilies]);
+    if (myFamilyId && eligibleFamilies.some((f) => f.id === myFamilyId)) return myFamilyId;
+    return eligibleFamilies[0]?.id ?? '';
+  }, [editingBill, myFamilyId, eligibleFamilies]);
 
   const {
     register,
@@ -67,6 +102,8 @@ export function ExpenseForm({
     handleSubmit,
     watch,
     reset,
+    getValues,
+    setValue,
     formState: { errors, isSubmitting },
   } = useForm<BillFormValues>({
     resolver: zodResolver(schema),
@@ -80,50 +117,78 @@ export function ExpenseForm({
     },
   });
 
+  const lastEditingIdRef = useRef<string | null | undefined>(undefined);
+
   useEffect(() => {
-    if (editingBill) {
-      reset({
-        title: editingBill.title,
-        category: editingBill.category === 'acerto' ? 'outros' : editingBill.category,
-        amountText: centsToInputBRL(editingBill.amountCents),
-        paidByFamilyId: editingBill.paidByFamilyId,
-        date: editingBill.date,
-        notes: editingBill.notes,
-      });
-      const next: Record<string, ParticipationMode> = {};
-      for (const f of activeFamilies) {
-        next[f.id] = editingBill.participants[f.id] ?? 'out';
+    const currentEditingId = editingBill?.id ?? null;
+    if (lastEditingIdRef.current !== currentEditingId) {
+      lastEditingIdRef.current = currentEditingId;
+      if (editingBill) {
+        reset({
+          title: editingBill.title,
+          category: editingBill.category === 'acerto' ? 'outros' : editingBill.category,
+          amountText: centsToInputBRL(editingBill.amountCents),
+          paidByFamilyId: editingBill.paidByFamilyId,
+          date: editingBill.date,
+          notes: editingBill.notes,
+        });
+        const next: Record<string, ParticipationMode> = {};
+        for (const f of eligibleFamilies) {
+          next[f.id] = editingBill.participants[f.id] ?? 'out';
+        }
+        setParticipants(next);
+        setParticipantError(null);
+        setSplitOpen(true);
+      } else {
+        reset({
+          title: '',
+          category: 'alimentacao',
+          amountText: '',
+          paidByFamilyId: defaultPayerId,
+          date: todayISO(),
+          notes: '',
+        });
+        const next: Record<string, ParticipationMode> = {};
+        for (const f of eligibleFamilies) {
+          next[f.id] = f.kidsCount > 0 ? 'with_kids' : 'adult_only';
+        }
+        setParticipants(next);
+        setParticipantError(null);
       }
-      setParticipants(next);
-      setParticipantError(null);
-      setSplitOpen(true);
-    } else {
-      reset({
-        title: '',
-        category: 'alimentacao',
-        amountText: '',
-        paidByFamilyId:
-          myFamilyId && activeFamilies.some((f) => f.id === myFamilyId)
-            ? myFamilyId
-            : activeFamilies[0]?.id ?? '',
-        date: todayISO(),
-        notes: '',
-      });
-      const next: Record<string, ParticipationMode> = {};
-      for (const f of activeFamilies) {
-        next[f.id] = f.kidsCount > 0 ? 'with_kids' : 'adult_only';
-      }
-      setParticipants(next);
-      setParticipantError(null);
+      return;
     }
-  }, [editingBill, activeFamilies, myFamilyId, reset]);
+
+    // Preserve typed form fields when eligibleFamilies changes (e.g. toggling includeSettled)
+    const currentPayer = getValues('paidByFamilyId');
+    if (
+      !editingBill &&
+      eligibleFamilies.length > 0 &&
+      !eligibleFamilies.some((f) => f.id === currentPayer)
+    ) {
+      setValue('paidByFamilyId', defaultPayerId);
+    }
+
+    setParticipants((prev) => {
+      const next: Record<string, ParticipationMode> = {};
+      for (const f of eligibleFamilies) {
+        if (prev[f.id]) {
+          next[f.id] = prev[f.id];
+        } else if (editingBill) {
+          next[f.id] = editingBill.participants[f.id] ?? 'out';
+        } else {
+          next[f.id] = f.kidsCount > 0 ? 'with_kids' : 'adult_only';
+        }
+      }
+      return next;
+    });
+  }, [defaultPayerId, editingBill, eligibleFamilies, getValues, reset, setValue]);
 
   const watchedAmount = watch('amountText');
   const amountCents = parseBRLToCents(watchedAmount ?? '') ?? 0;
 
   const sharesByFamily = useMemo(
-    () => computeSharesByFamily(activeFamilies, participants),
-    [activeFamilies, participants],
+    () => computeSharesByFamily(eligibleFamilies, participants),
+    [eligibleFamilies, participants],
   );
   const totalShares = getTotalShares(sharesByFamily);
   const previewSplit = useMemo(
@@ -133,7 +198,7 @@ export function ExpenseForm({
 
   function setAllModes(mode: ParticipationMode) {
     const next: Record<string, ParticipationMode> = {};
-    for (const f of activeFamilies) {
+    for (const f of eligibleFamilies) {
       if (mode === 'with_kids' && f.kidsCount === 0) {
         next[f.id] = 'adult_only';
       } else {
@@ -145,27 +210,27 @@ export function ExpenseForm({
   }
 
   const hasAnyFamilyWithKids = useMemo(
-    () => activeFamilies.some((f) => f.kidsCount > 0),
-    [activeFamilies],
+    () => eligibleFamilies.some((f) => f.kidsCount > 0),
+    [eligibleFamilies],
   );
 
   const allWithKidsSelected = useMemo(
     () =>
       hasAnyFamilyWithKids &&
-      activeFamilies.every((f) => {
+      eligibleFamilies.every((f) => {
         const mode = participants[f.id] ?? 'with_kids';
         return f.kidsCount > 0
           ? mode === 'with_kids'
           : mode === 'with_kids' || mode === 'adult_only';
       }),
-    [activeFamilies, hasAnyFamilyWithKids, participants],
+    [eligibleFamilies, hasAnyFamilyWithKids, participants],
   );
 
   const allAdultOnlySelected = useMemo(
     () =>
-      activeFamilies.length > 0 &&
-      activeFamilies.every((f) => (participants[f.id] ?? 'with_kids') === 'adult_only'),
-    [activeFamilies, participants],
+      eligibleFamilies.length > 0 &&
+      eligibleFamilies.every((f) => (participants[f.id] ?? 'with_kids') === 'adult_only'),
+    [eligibleFamilies, participants],
   );
 
   const isCustomSelection = !allWithKidsSelected && !allAdultOnlySelected;
@@ -179,7 +244,7 @@ export function ExpenseForm({
     const cents = parseBRLToCents(values.amountText);
     if (!cents) return;
 
-    const computedShares = computeSharesByFamily(activeFamilies, participants);
+    const computedShares = computeSharesByFamily(eligibleFamilies, participants);
     if (getTotalShares(computedShares) <= 0) {
       setParticipantError(t.expenseForm.selectAtLeastOne);
       setSplitOpen(true);
@@ -188,7 +253,7 @@ export function ExpenseForm({
     setParticipantError(null);
 
     const cleanParticipants: Record<string, ParticipationMode> = {};
-    for (const f of activeFamilies) {
+    for (const f of eligibleFamilies) {
       cleanParticipants[f.id] = participants[f.id] ?? 'out';
     }
 
@@ -227,7 +292,7 @@ export function ExpenseForm({
           notes: '',
         });
         const defaults: Record<string, ParticipationMode> = {};
-        for (const f of activeFamilies) {
+        for (const f of eligibleFamilies) {
           defaults[f.id] = f.kidsCount > 0 ? 'with_kids' : 'adult_only';
         }
         setParticipants(defaults);
@@ -238,7 +303,35 @@ export function ExpenseForm({
     }
   }
 
-  if (activeFamilies.length === 0) {
+  if (isMyFamilySettledOut) {
+    return (
+      <section className="view-enter space-y-4">
+        {onBack && (
+          <button
+            type="button"
+            onClick={onBack}
+            aria-label={t.nav.back}
+            className="flex h-10 w-10 items-center justify-center rounded-xl bg-white text-slate-700 shadow-xs ring-1 ring-slate-200/80 transition-colors hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-200 dark:ring-slate-800 dark:hover:bg-slate-800"
+          >
+            <ArrowLeft className="h-5 w-5" aria-hidden="true" />
+          </button>
+        )}
+        <div className="rounded-2xl bg-white p-6 text-center shadow-xs ring-1 ring-slate-200/70 dark:bg-slate-900 dark:ring-slate-800">
+          <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+            <CheckCircle2 className="h-6 w-6" aria-hidden="true" />
+          </span>
+          <h2 className="mt-3 font-display text-lg font-semibold text-slate-900 dark:text-slate-100">
+            {t.expenseForm.settledUserTitle}
+          </h2>
+          <p className="mx-auto mt-1.5 max-w-sm text-sm leading-relaxed text-slate-600 dark:text-slate-400">
+            {t.expenseForm.settledUserBody}
+          </p>
+        </div>
+      </section>
+    );
+  }
+
+  if (eligibleFamilies.length === 0) {
     return (
       <section className="view-enter rounded-2xl bg-white p-6 shadow-xs ring-1 ring-slate-200/70 dark:bg-slate-900 dark:ring-slate-800">
         <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-slate-100">
@@ -413,7 +506,7 @@ export function ExpenseForm({
                   id="bill-payer"
                   value={field.value}
                   onValueChange={field.onChange}
-                  options={activeFamilies.map((f) => ({
+                  options={eligibleFamilies.map((f) => ({
                     value: f.id,
                     label: f.name,
                     sublabel: f.adultName,
@@ -499,11 +592,27 @@ export function ExpenseForm({
                 <span>{t.expenseForm.adultsOnly}</span>
               </button>
             </div>
+            {excludedSettledFamilies.length > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-500 dark:bg-slate-800/60 dark:text-slate-400">
+                <span className="min-w-0 break-words">
+                  {t.expenseForm.excludedSettledNote(
+                    excludedSettledFamilies.map((f) => f.name).join(', '),
+                  )}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setIncludeSettled((prev) => !prev)}
+                  className="shrink-0 font-semibold text-teal-700 hover:underline dark:text-teal-400"
+                >
+                  {includeSettled ? t.expenseForm.hideSettled : t.expenseForm.includeSettled}
+                </button>
+              </div>
+            )}
           </div>
 
           <Collapsible.Content className="collapsible-content">
             <ul className="mt-4 divide-y divide-slate-100 border-t border-slate-100 dark:divide-slate-800 dark:border-slate-800">
-              {activeFamilies.map((family) => {
+              {eligibleFamilies.map((family) => {
                 const mode = participants[family.id] ?? 'with_kids';
                 const shareCount = getFamilySharesForMode(family, mode);
                 const familyCents = previewSplit[family.id] ?? 0;

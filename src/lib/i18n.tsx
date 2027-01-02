@@ -190,6 +190,11 @@ export interface Translations {
     splitPreviewTitle: string;
     participationAria: (familyName: string) => string;
     selectAtLeastOne: string;
+    excludedSettledNote: (names: string) => string;
+    includeSettled: string;
+    hideSettled: string;
+    settledUserTitle: string;
+    settledUserBody: string;
     notesLabel: string;
     notesPlaceholder: string;
     cancelEdit: string;
@@ -543,6 +548,12 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       splitPreviewTitle: 'Prévia da divisão',
       participationAria: (name) => `Participação de ${name}`,
       selectAtLeastOne: 'Selecione pelo menos uma família para dividir a despesa.',
+      excludedSettledNote: (names) => `Fora de novas despesas (já quitaram): ${names}.`,
+      includeSettled: 'Incluir',
+      hideSettled: 'Ocultar',
+      settledUserTitle: 'Contas quitadas',
+      settledUserBody:
+        'Sua família já pagou os acertos pendentes e não está mais lançando novas despesas. Você continua com acesso ao histórico, saldos e perfil.',
       notesLabel: 'Observações (opcional)',
       notesPlaceholder: 'Ex.: Cupom no grupo, inclui bebidas',
       cancelEdit: 'Cancelar edição',
@@ -898,6 +909,12 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       splitPreviewTitle: 'Split preview',
       participationAria: (name) => `Participation for ${name}`,
       selectAtLeastOne: 'Select at least one family to split the expense.',
+      excludedSettledNote: (names) => `Excluded from new expenses (already settled): ${names}.`,
+      includeSettled: 'Include',
+      hideSettled: 'Hide',
+      settledUserTitle: 'All settled',
+      settledUserBody:
+        'Your family has already paid its bills and is no longer adding new expenses. You can still view history, balances, and your profile.',
       notesLabel: 'Notes (optional)',
       notesPlaceholder: 'e.g., Receipt in chat, includes drinks',
       cancelEdit: 'Cancel edit',
@@ -1253,6 +1270,12 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       splitPreviewTitle: 'Aufteilungsvorschau',
       participationAria: (name) => `Teilnahme von ${name}`,
       selectAtLeastOne: 'Wähle mindestens eine Familie für die Aufteilung aus.',
+      excludedSettledNote: (names) => `Von neuen Ausgaben ausgenommen (bereits bezahlt): ${names}.`,
+      includeSettled: 'Einbeziehen',
+      hideSettled: 'Ausblenden',
+      settledUserTitle: 'Alles bezahlt',
+      settledUserBody:
+        'Deine Familie hat ihre Rechnungen bereits beglichen und erfasst keine neuen Ausgaben mehr. Verlauf, Salden und Profil bleiben verfügbar.',
       notesLabel: 'Notizen (optional)',
       notesPlaceholder: 'z. B. Beleg im Chat, inkl. Getränke',
       cancelEdit: 'Bearbeitung abbrechen',
